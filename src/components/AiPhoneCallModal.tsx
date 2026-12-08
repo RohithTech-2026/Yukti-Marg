@@ -17,7 +17,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type {
   ReflectionEntry,
   SupportCallLog,
@@ -30,12 +30,16 @@ import type {
 import {
   buildAiGreeting,
   formatCallDuration,
-  generateAiSupportReply,
+  getAvailableSpeechVoices,
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
+  mapAppLanguageToVoiceLang,
+  requestAiAssistantReply,
+  selectPreferredSpeechVoice,
   SUPPORT_TOPICS,
   VOICE_LANGUAGE_LABELS,
 } from '../utils/aiSupportEngine';
+import { useI18n } from '../i18n';
 
 interface AiPhoneCallModalProps {
   isOpen: boolean;
@@ -69,9 +73,12 @@ export function AiPhoneCallModal({
   onCallLogged,
   onSaveReflection,
 }: AiPhoneCallModalProps) {
+  const { language: appLanguage, t } = useI18n();
   const [phase, setPhase] = useState<CallPhase>('setup');
   const [topic, setTopic] = useState<SupportTopic>(initialTopic);
-  const [language, setLanguage] = useState<SupportVoiceLanguage>('en-IN');
+  const [language, setLanguage] = useState<SupportVoiceLanguage>(() =>
+    mapAppLanguageToVoiceLang(appLanguage)
+  );
   const [speakerOn, setSpeakerOn] = useState(true);
   const [isOnHold, setIsOnHold] = useState(false);
   const [isAiSpeaking, setIsAiSpeaking] = useState(false);
@@ -92,6 +99,13 @@ export function AiPhoneCallModal({
 
   const speechSynthAvailable = isSpeechSynthesisSupported();
   const micAvailable = isSpeechRecognitionSupported();
+  const voiceGender = guidanceData?.voicePreference?.gender ?? 'auto';
+  const voiceURI = guidanceData?.voicePreference?.voiceURI ?? '';
+  const voicePref = useMemo(
+    () => ({ gender: voiceGender, voiceURI }),
+    [voiceGender, voiceURI]
+  );
+  const targetBcp47 = VOICE_LANGUAGE_LABELS[language]?.bcp47 ?? 'en-IN';
 
   const stopSpeechOutput = useCallback(() => {
     if (isSpeechSynthesisSupported()) {
@@ -123,17 +137,13 @@ export function AiPhoneCallModal({
 
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'en-IN';
-      utterance.rate = 1.02;
-      utterance.pitch = 1.04;
+      utterance.lang = targetBcp47;
+      utterance.rate = 1.0;
 
-      const voices = window.speechSynthesis.getVoices();
-      const preferred =
-        voices.find((v) => v.lang.includes('en-IN')) ??
-        voices.find((v) => v.lang.startsWith('en') && /female|asha|samantha|google|zira/i.test(v.name)) ??
-        voices.find((v) => v.lang.startsWith('en'));
-      if (preferred) {
-        utterance.voice = preferred;
+      const voices = getAvailableSpeechVoices();
+      const { voice } = selectPreferredSpeechVoice(voices, targetBcp47, voicePref);
+      if (voice) {
+        utterance.voice = voice;
       }
 
       utterance.onstart = () => setIsAiSpeaking(true);
@@ -143,26 +153,19 @@ export function AiPhoneCallModal({
       setIsAiSpeaking(true);
       window.speechSynthesis.speak(utterance);
     },
-    [speakerOn]
+    [speakerOn, targetBcp47, voicePref]
   );
 
-  // Sync topic when reopened with a different preset
+  // Clean up timers & audio when closed
   useEffect(() => {
-    if (isOpen) {
-      setTopic(initialTopic);
-    } else {
+    if (!isOpen) {
       stopSpeechOutput();
       stopMicListening();
       if (timerRef.current) window.clearInterval(timerRef.current);
       if (dialTimerRef.current) window.clearTimeout(dialTimerRef.current);
       if (dialTimer2Ref.current) window.clearTimeout(dialTimer2Ref.current);
-      setPhase('setup');
-      setDurationSec(0);
-      setIsOnHold(false);
-      setShowKeypad(false);
-      setSavedToNotes(false);
     }
-  }, [isOpen, initialTopic, stopMicListening, stopSpeechOutput]);
+  }, [isOpen, stopMicListening, stopSpeechOutput]);
 
   // Auto-scroll transcript
   useEffect(() => {
@@ -236,7 +239,7 @@ export function AiPhoneCallModal({
     }, 1250);
   };
 
-  const handleSendUserTurn = (rawText: string) => {
+  const handleSendUserTurn = async (rawText: string) => {
     const clean = rawText.trim();
     if (!clean || phase !== 'connected') return;
 
@@ -247,11 +250,17 @@ export function AiPhoneCallModal({
     appendTurn('user', clean);
     setMessageInput('');
 
-    const reply = generateAiSupportReply(clean, topic, language, account, guidanceData);
-    window.setTimeout(() => {
-      appendTurn('ai', reply);
-      speakText(reply);
-    }, 380);
+    const res = await requestAiAssistantReply({
+      message: clean,
+      topic,
+      voiceLanguage: language,
+      appLanguage,
+      account,
+      guidanceData,
+      shareContext: guidanceData?.shareContextWithAi !== false,
+    });
+    appendTurn('ai', res.reply);
+    speakText(res.reply);
   };
 
   const handleSubmitText = (event: FormEvent) => {
@@ -275,7 +284,7 @@ export function AiPhoneCallModal({
     if (!RecognitionCtor) return;
 
     const recognition = new RecognitionCtor();
-    recognition.lang = 'en-IN';
+    recognition.lang = targetBcp47;
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
 
@@ -543,7 +552,7 @@ export function AiPhoneCallModal({
                   <div>
                     <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>AI Voice Audio</div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                      {speechSynthAvailable ? 'Asha speaks answers out loud' : 'Live visual call transcript mode'}
+                      {speechSynthAvailable ? 'Spoken audio enabled when supported' : 'Live visual call transcript mode'}
                     </div>
                   </div>
                   <button
@@ -556,6 +565,12 @@ export function AiPhoneCallModal({
                     {speakerOn ? 'Voice On' : 'Muted'}
                   </button>
                 </div>
+              </div>
+
+              <div className="alert alert-info" style={{ fontSize: '0.78rem' }}>
+                <span>
+                  <strong>{t('support.micNoticeTitle')}:</strong> {t('support.micNoticeDesc')}
+                </span>
               </div>
 
               <button

@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { LIFE_FRAMEWORKS, LIFE_WHEEL_META } from '../data/guidanceContent';
+import { buildTailoredGuidance } from '../data/onboardingQuestions';
+import { useI18n } from '../i18n';
 import type {
   LifeWheelScores,
   ReflectionCategory,
@@ -143,10 +145,15 @@ export function LifeGuidanceView({
   onAddReflection,
   onDeleteReflection,
 }: LifeGuidanceViewProps) {
+  const { language, t } = useI18n();
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<ReflectionCategory>('Clarity');
   const [content, setContent] = useState('');
   const [activeFramework, setActiveFramework] = useState<string>(LIFE_FRAMEWORKS[0].id);
+
+  const tailored = data.onboarding?.confirmed
+    ? buildTailoredGuidance(data.onboarding.answers, language)
+    : null;
 
   const pillars = Object.keys(LIFE_WHEEL_META) as (keyof LifeWheelScores)[];
   const avgScore = (
@@ -200,16 +207,48 @@ export function LifeGuidanceView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {tailored && (
+        <section className="glass-panel section-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+            <div>
+              <span className="badge badge-teal">
+                <Sparkles size={13} /> {t('dashboard.personalizedForYou')}
+              </span>
+              <h2 style={{ margin: '10px 0 0', fontSize: '1.2rem' }}>
+                {t('life.tailoredSuggestionsTitle')}
+              </h2>
+            </div>
+          </div>
+          <div className="grid-2" style={{ gap: 14 }}>
+            {tailored.lifeSuggestions.map((item) => (
+              <article key={item.title} className="glass-card" style={{ padding: 16 }}>
+                <h3 style={{ margin: '0 0 6px', fontSize: '0.98rem', color: '#5eead4' }}>{item.title}</h3>
+                <p style={{ margin: '0 0 10px', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                  {item.detail}
+                </p>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  <strong style={{ color: 'var(--accent-amber-bright)' }}>{t('common.whyAppears')}:</strong>{' '}
+                  {item.reason}
+                </div>
+              </article>
+            ))}
+          </div>
+          <p style={{ margin: '12px 0 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+            {t('common.guidanceDisclaimer')}
+          </p>
+        </section>
+      )}
+
       <div className="grid-2">
         {/* Life Balance Wheel */}
         <section className="glass-panel section-card">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 10 }}>
             <div>
               <span className="badge badge-teal">
-                <Heart size={13} /> Life Balance Compass
+                <Heart size={13} /> {t('life.compassBadge')}
               </span>
               <h2 style={{ margin: '10px 0 4px', fontSize: '1.22rem' }}>
-                Student Wellness &amp; Balance
+                {t('life.title')}
               </h2>
             </div>
             <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -217,7 +256,7 @@ export function LifeGuidanceView({
                 {avgScore}
                 <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>/10</span>
               </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Balance Score</div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{t('life.balanceScore')}</div>
             </div>
           </div>
 
@@ -255,7 +294,7 @@ export function LifeGuidanceView({
           <div className="alert alert-info" style={{ marginTop: 18 }}>
             <Sparkles size={18} style={{ flexShrink: 0, marginTop: 2 }} />
             <div>
-              <strong>Priority Focus ({LIFE_WHEEL_META[lowestPillar].label}):</strong>{' '}
+              <strong>{t('life.priorityFocus')} ({LIFE_WHEEL_META[lowestPillar].label}):</strong>{' '}
               {LIFE_WHEEL_META[lowestPillar].tipLow}
             </div>
           </div>
@@ -266,20 +305,20 @@ export function LifeGuidanceView({
           {/* Daily Study & Focus Rhythm */}
           <section className="glass-panel section-card">
             <span className="badge badge-indigo">
-              <Clock size={13} /> Study &amp; Focus Rhythm
+              <Clock size={13} /> {t('life.studyBadge')}
             </span>
             <h2 style={{ margin: '10px 0 4px', fontSize: '1.2rem' }}>
-              Weekly Learning Anchor
+              {t('life.studyTitle')}
             </h2>
             <p style={{ margin: '0 0 14px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-              Set realistic study targets to stay consistent without burnout.
+              {t('life.studySubtitle')}
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="grid-2" style={{ gap: 12 }}>
                 <div className="field-group">
                   <label className="field-label" htmlFor="habit-daily-mins">
-                    Daily Deep Focus (mins)
+                    {t('life.dailyMins')}
                   </label>
                   <input
                     id="habit-daily-mins"
@@ -297,7 +336,7 @@ export function LifeGuidanceView({
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor="habit-weekly-hrs">
-                    Weekly Target (hours)
+                    {t('life.weeklyHrs')}
                   </label>
                   <input
                     id="habit-weekly-hrs"
@@ -316,7 +355,7 @@ export function LifeGuidanceView({
 
               <div className="field-group">
                 <label className="field-label" htmlFor="habit-focus-goal">
-                  This Week&apos;s #1 Focus Goal
+                  {t('life.focusGoal')}
                 </label>
                 <input
                   id="habit-focus-goal"
@@ -335,13 +374,13 @@ export function LifeGuidanceView({
           <section className="glass-panel section-card" style={{ display: 'flex', flexDirection: 'column', gap: 14, flex: 1 }}>
             <div>
               <span className="badge badge-amber">
-                <BookOpen size={13} /> Guided Frameworks
+                <BookOpen size={13} /> {t('life.frameworksBadge')}
               </span>
               <h2 style={{ margin: '10px 0 4px', fontSize: '1.2rem' }}>
-                Student Clarity Playbooks
+                {t('life.frameworksTitle')}
               </h2>
               <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                Pick a framework when facing exam stress, career confusion, or tough choices.
+                {t('life.frameworksSubtitle')}
               </p>
             </div>
 
@@ -382,7 +421,7 @@ export function LifeGuidanceView({
                   fontSize: '0.83rem',
                 }}
               >
-                <strong>Reflection Prompt:</strong> {selectedFramework.reflectionQuestion}
+                <strong>{t('life.reflectionPrompt')}:</strong> {selectedFramework.reflectionQuestion}
               </div>
             </div>
           </section>
@@ -392,17 +431,17 @@ export function LifeGuidanceView({
       {/* Private Reflections Vault */}
       <section className="glass-panel section-card">
         <h2 style={{ margin: '0 0 6px', fontSize: '1.22rem' }}>
-          Private Reflections &amp; Study Journal
+          {t('life.journalTitle')}
         </h2>
         <p style={{ margin: '0 0 18px', fontSize: '0.86rem', color: 'var(--text-muted)' }}>
-          Protected behind your App Lock and saved securely to your personal database.
+          {t('life.journalSubtitle')}
         </p>
 
         <form onSubmit={handleAddReflection} className="grid-2" style={{ alignItems: 'end', marginBottom: 20 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="field-group">
               <label className="field-label" htmlFor="ref-title">
-                Reflection Title
+                {t('life.refTitleLabel')}
               </label>
               <input
                 id="ref-title"
@@ -416,7 +455,7 @@ export function LifeGuidanceView({
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="ref-cat">
-                Category
+                {t('life.refCategoryLabel')}
               </label>
               <select
                 id="ref-cat"
@@ -436,7 +475,7 @@ export function LifeGuidanceView({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="field-group">
               <label className="field-label" htmlFor="ref-body">
-                Notes
+                {t('life.refNotesLabel')}
               </label>
               <textarea
                 id="ref-body"
@@ -454,14 +493,14 @@ export function LifeGuidanceView({
               className="btn btn-teal"
               disabled={!title.trim() || !content.trim()}
             >
-              <Plus size={16} /> Save Private Reflection
+              <Plus size={16} /> {t('life.refSaveBtn')}
             </button>
           </div>
         </form>
 
         {data.reflections.length === 0 ? (
           <div className="glass-card" style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)' }}>
-            No reflections yet. Add your first note above to start tracking your clarity.
+            {t('life.refEmpty')}
           </div>
         ) : (
           <div className="grid-2">

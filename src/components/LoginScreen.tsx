@@ -1,5 +1,6 @@
 import {
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -9,19 +10,23 @@ import {
 import {
   AlertCircle,
   ArrowRight,
+  CheckCircle2,
   Cloud,
+  Compass,
   Eye,
   EyeOff,
+  FileText,
   GraduationCap,
   KeyRound,
   Mail,
-  PhoneCall,
   RotateCcw,
   ShieldCheck,
   Sparkles,
   User,
+  UserCheck,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useI18n } from '../i18n';
 import type { UserAccount } from '../types/app';
 import {
   firebaseAuth,
@@ -30,13 +35,16 @@ import {
 } from '../utils/firebase';
 import { loadOrCreateCloudProfile } from '../utils/firestoreService';
 import {
-  authenticateGmailUser,
+  authenticateAppEmailUser,
   DEMO_ACCOUNT,
-  registerGmailAccount,
+  hasUsedGuestPreview,
+  registerAppEmailAccount,
+  startOneTimeGuestSession,
 } from '../utils/storage';
-import { validateAccountPassword } from '../utils/validation';
-import { AiPhoneCallModal } from './AiPhoneCallModal';
+import { validateAccountPassword, validateEmailAddress } from '../utils/validation';
 import { AppLogo } from './AppLogo';
+import { LanguageSelector } from './LanguageSelector';
+import { PrivacyPolicyModal } from './PrivacyPolicyModal';
 
 interface LoginScreenProps {
   onLoginSuccess: (account: UserAccount) => void;
@@ -91,7 +99,8 @@ function mapFirebaseAuthError(err: unknown): string {
 }
 
 export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProps) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const { t } = useI18n();
+  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signin');
   const [showEmailForm, setShowEmailForm] = useState(!isFirebaseConfigured);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -101,27 +110,28 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [supportModalOpen, setSupportModalOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [guestUsed, setGuestUsed] = useState(() => hasUsedGuestPreview());
 
-  const resetErrors = () => {
+  const resetMessages = () => {
     setEmailError(null);
     setPasswordError(null);
     setFormError(null);
+    setFormSuccess(null);
   };
 
-  const handleModeChange = (nextMode: 'signin' | 'signup') => {
+  const handleModeChange = (nextMode: 'signin' | 'signup' | 'reset') => {
     setMode(nextMode);
-    resetErrors();
+    resetMessages();
   };
 
   const handleGoogleSignIn = async () => {
-    resetErrors();
+    resetMessages();
     if (!isFirebaseConfigured || !firebaseAuth || !googleProvider) {
-      setFormError(
-        'Firebase environment keys are not configured yet in .env.local. Connect your Firebase project or try Local Demo below.'
-      );
+      setFormError(t('login.firebasePending'));
       return;
     }
 
@@ -145,25 +155,65 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
     }
   };
 
+  const handleGuestStart = () => {
+    resetMessages();
+    const result = startOneTimeGuestSession();
+    if (!result.ok) {
+      setGuestUsed(true);
+      setFormError(t('login.guestUsedError'));
+      return;
+    }
+    setGuestUsed(true);
+    onLoginSuccess(result.account);
+  };
+
   const handleFillDemo = () => {
     setShowEmailForm(true);
     setMode('signin');
     setEmail(DEMO_ACCOUNT.email);
     setPassword(DEMO_ACCOUNT.password);
-    resetErrors();
+    resetMessages();
+  };
+
+  const handlePasswordReset = async (event: FormEvent) => {
+    event.preventDefault();
+    resetMessages();
+
+    const emailCheck = validateEmailAddress(email);
+    if (!emailCheck.valid) {
+      setEmailError(t('login.invalidEmailError'));
+      return;
+    }
+
+    if (!isFirebaseConfigured || !firebaseAuth) {
+      setFormError(t('login.resetLocalNotice'));
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await sendPasswordResetEmail(firebaseAuth, emailCheck.normalized);
+      setFormSuccess(t('login.resetSentSuccess'));
+    } catch (err) {
+      setFormError(mapFirebaseAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleEmailSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    resetErrors();
+    resetMessages();
 
-    const trimmedEmail = email.trim().toLowerCase();
-    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
-    const passCheck = validateAccountPassword(password, mode);
+    const emailCheck = validateEmailAddress(email);
+    const passCheck = validateAccountPassword(
+      password,
+      mode === 'signup' ? 'signup' : 'signin'
+    );
 
     let hasFieldError = false;
-    if (!emailValid) {
-      setEmailError('Please enter a valid email address.');
+    if (!emailCheck.valid) {
+      setEmailError(t('login.invalidEmailError'));
       hasFieldError = true;
     }
     if (!passCheck.valid) {
@@ -171,7 +221,7 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
       hasFieldError = true;
     }
     if (mode === 'signup' && fullName.trim().length < 2) {
-      setFormError('Please enter your full name (at least 2 characters).');
+      setFormError(t('login.invalidNameError'));
       hasFieldError = true;
     }
 
@@ -184,8 +234,8 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
       if (isFirebaseConfigured && firebaseAuth) {
         const userCred =
           mode === 'signin'
-            ? await signInWithEmailAndPassword(firebaseAuth, trimmedEmail, password)
-            : await createUserWithEmailAndPassword(firebaseAuth, trimmedEmail, password);
+            ? await signInWithEmailAndPassword(firebaseAuth, emailCheck.normalized, password)
+            : await createUserWithEmailAndPassword(firebaseAuth, emailCheck.normalized, password);
 
         if (mode === 'signup' && fullName.trim()) {
           await updateProfile(userCred.user, { displayName: fullName.trim() });
@@ -199,11 +249,14 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
         return;
       }
 
-      // Local preview fallback when Firebase env config is not yet supplied
       const result =
         mode === 'signin'
-          ? await authenticateGmailUser({ email: trimmedEmail, password })
-          : await registerGmailAccount({ fullName, email: trimmedEmail, password });
+          ? await authenticateAppEmailUser({ email: emailCheck.normalized, password })
+          : await registerAppEmailAccount({
+              fullName,
+              email: emailCheck.normalized,
+              password,
+            });
 
       if (!result.ok) {
         setFormError(result.error);
@@ -219,58 +272,59 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
 
   return (
     <main className="center-stage">
-      <section className="glass-panel auth-shell animate-enter" aria-label="Student Sign In">
-        {/* Left informational pane */}
+      <section className="glass-panel auth-shell animate-enter" aria-label={t('login.title')}>
+        {/* Left knowledge-and-growth informational pane */}
         <div className="auth-brand-pane">
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 22 }}>
-              <AppLogo size={46} radius={13} />
-              <div>
-                <div style={{ fontWeight: 700, fontSize: '1.08rem' }}>Yukti Marg</div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                  Student Life &amp; Career Compass
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 22, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <AppLogo size={46} radius={13} />
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '1.08rem' }}>{t('common.appName')}</div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    {t('common.appTagline')}
+                  </div>
                 </div>
               </div>
+              <LanguageSelector compact id="login-language-select" />
             </div>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
               <span className="badge badge-amber">
-                <GraduationCap size={14} /> Built for Students
+                <GraduationCap size={14} /> {t('welcome.pillarLifeTitle')}
               </span>
-              <span className="badge badge-emerald">
-                <span className="live-dot" /> AI Phone Support
+              <span className="badge badge-teal">
+                <Compass size={14} /> {t('welcome.pillarCareerTitle')}
               </span>
             </div>
 
-            <h1 className="display-title" style={{ fontSize: 'clamp(1.65rem, 3vw, 2.1rem)', lineHeight: 1.18 }}>
-              Your calm space for{' '}
-              <span className="gradient-text-hero">life clarity &amp; career direction</span>
+            <h1 className="display-title" style={{ fontSize: 'clamp(1.6rem, 3vw, 2.05rem)', lineHeight: 1.18 }}>
+              {t('login.heroPrefix')}{' '}
+              <span className="gradient-text-hero">{t('login.heroHighlight')}</span>
             </h1>
-            <p style={{ color: 'var(--text-secondary)', marginTop: 12, fontSize: '0.94rem' }}>
-              Sign in with Google to save your life balance wheel, private reflections, study
-              goals, and 30/60/90-day career milestones securely in Cloud Firestore.
+            <p style={{ color: 'var(--text-secondary)', marginTop: 12, fontSize: '0.92rem' }}>
+              {t('login.heroDesc')}
             </p>
 
             <div
               className="glass-card"
               style={{
-                padding: 16,
-                marginTop: 20,
+                padding: 15,
+                marginTop: 18,
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 10,
+                gap: 8,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: '0.88rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: '0.86rem' }}>
                 <ShieldCheck size={17} color="#2dd4bf" />
-                Cloud Sync + Personal App Lock
+                {t('login.guestLimitTitle')}
               </div>
-              <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>
-                1. Instant sign-in with your Google account via Firebase Authentication.
-                <br />
-                2. Real-time Cloud Firestore database synced across mobile &amp; desktop.
-                <br />
-                3. Mandatory personal App Lock PIN/password every time you reopen the app.
+              <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
+                {t('login.guestLimitDesc')}
+              </p>
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', margin: 0, opacity: 0.9 }}>
+                {t('login.guestLimitationNote')}
               </p>
             </div>
           </div>
@@ -282,32 +336,32 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
               onClick={onReplayWelcome}
               style={{ fontSize: '0.82rem', paddingLeft: 0 }}
             >
-              <RotateCcw size={15} /> Replay Welcome
+              <RotateCcw size={15} /> {t('login.replayWelcome')}
             </button>
 
             <button
               type="button"
-              className="btn btn-call"
-              onClick={() => setSupportModalOpen(true)}
-              style={{ fontSize: '0.8rem', padding: '8px 14px' }}
+              className="btn btn-ghost"
+              onClick={() => setPrivacyOpen(true)}
+              style={{ fontSize: '0.82rem' }}
             >
-              <PhoneCall size={14} /> AI Support Call
+              <FileText size={15} /> {t('common.privacyPolicy')}
             </button>
           </div>
         </div>
 
         {/* Right authentication pane */}
         <div className="auth-form-pane">
-          <div style={{ marginBottom: 18 }}>
+          <div style={{ marginBottom: 16 }}>
             <h2 style={{ margin: '0 0 6px', fontSize: '1.35rem', fontWeight: 700 }}>
-              Sign in to Yukti Marg
+              {t('login.title')}
             </h2>
-            <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-muted)' }}>
-              Continue seamlessly with Google or email credentials.
+            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+              {t('login.subtitle')}
             </p>
           </div>
 
-          {/* Primary Google Sign-In CTA */}
+          {/* Primary Google OAuth CTA */}
           <button
             type="button"
             className="btn btn-google"
@@ -316,21 +370,30 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
             style={{ width: '100%' }}
           >
             <GoogleIcon />
-            <span>{googleLoading ? 'Connecting to Google…' : 'Continue with Google'}</span>
+            <span>{googleLoading ? t('login.googleConnecting') : t('login.googleBtn')}</span>
+          </button>
+
+          {/* Limited One-Use Guest Mode */}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={handleGuestStart}
+            disabled={googleLoading || submitting || guestUsed}
+            style={{ width: '100%', marginTop: 10 }}
+          >
+            <UserCheck size={16} />
+            <span>{guestUsed ? t('login.guestLimitTitle') + ' (Used)' : t('login.guestBtn')}</span>
           </button>
 
           {!isFirebaseConfigured && (
-            <div className="alert alert-info" style={{ marginTop: 14, fontSize: '0.82rem' }}>
+            <div className="alert alert-info" style={{ marginTop: 12, fontSize: '0.8rem' }}>
               <Cloud size={17} style={{ flexShrink: 0, marginTop: 2 }} />
-              <div>
-                <strong>Firebase Setup Pending:</strong> Add your Firebase Web config in{' '}
-                <code>.env.local</code> to activate live Google Login &amp; Firestore cloud sync.
-              </div>
+              <span>{t('login.firebasePending')}</span>
             </div>
           )}
 
           <div className="auth-divider">
-            <span>or use email</span>
+            <span>{t('login.orDivider')}</span>
           </div>
 
           {!showEmailForm ? (
@@ -340,11 +403,80 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
               onClick={() => setShowEmailForm(true)}
               style={{ width: '100%' }}
             >
-              <Mail size={16} /> Sign in with Email &amp; Password
+              <Mail size={16} /> {t('login.useEmailBtn')}
             </button>
+          ) : mode === 'reset' ? (
+            <form onSubmit={handlePasswordReset} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+              <div>
+                <h3 style={{ margin: '0 0 4px', fontSize: '1.02rem' }}>{t('login.resetTitle')}</h3>
+                <p style={{ margin: 0, fontSize: '0.81rem', color: 'var(--text-muted)' }}>
+                  {t('login.resetDesc')}
+                </p>
+              </div>
+
+              <div className="alert alert-info" style={{ fontSize: '0.78rem' }}>
+                <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>{t('login.resetGoogleHint')}</span>
+              </div>
+
+              <div className="field-group">
+                <label className="field-label" htmlFor="reset-email">
+                  {t('login.emailLabel')}
+                </label>
+                <input
+                  id="reset-email"
+                  type="email"
+                  className={`input-control ${emailError ? 'is-invalid' : ''}`}
+                  placeholder={t('login.emailPlaceholder')}
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (emailError) setEmailError(null);
+                  }}
+                  autoComplete="email"
+                />
+                {emailError && (
+                  <span role="alert" style={{ fontSize: '0.79rem', color: '#fda4af' }}>
+                    {emailError}
+                  </span>
+                )}
+              </div>
+
+              {formError && (
+                <div className="alert alert-error" role="alert">
+                  <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>{formError}</span>
+                </div>
+              )}
+
+              {formSuccess && (
+                <div className="alert alert-success" role="status">
+                  <CheckCircle2 size={17} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>{formSuccess}</span>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => handleModeChange('signin')}
+                >
+                  {t('common.back')}
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={submitting}
+                  style={{ flex: 1 }}
+                >
+                  {submitting ? t('login.verifying') : t('login.sendResetBtn')}
+                </button>
+              </div>
+            </form>
           ) : (
             <>
-              <div className="segmented-tabs" role="tablist" aria-label="Email Authentication Mode">
+              <div className="segmented-tabs" role="tablist" aria-label={t('login.useEmailBtn')}>
                 <button
                   type="button"
                   role="tab"
@@ -352,7 +484,7 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
                   className={`segmented-tab ${mode === 'signin' ? 'active' : ''}`}
                   onClick={() => handleModeChange('signin')}
                 >
-                  Sign In
+                  {t('login.signInTab')}
                 </button>
                 <button
                   type="button"
@@ -361,15 +493,20 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
                   className={`segmented-tab ${mode === 'signup' ? 'active' : ''}`}
                   onClick={() => handleModeChange('signup')}
                 >
-                  Create Account
+                  {t('login.signUpTab')}
                 </button>
               </div>
 
-              <form onSubmit={handleEmailSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="alert alert-info" style={{ marginBottom: 12, fontSize: '0.78rem' }}>
+                <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>{t('login.gmailWarning')}</span>
+              </div>
+
+              <form onSubmit={handleEmailSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
                 {mode === 'signup' && (
                   <div className="field-group">
                     <label className="field-label" htmlFor="login-fullname">
-                      Student Name
+                      {t('login.fullNameLabel')}
                     </label>
                     <div className="input-wrap">
                       <span className="input-icon">
@@ -379,7 +516,7 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
                         id="login-fullname"
                         type="text"
                         className="input-control has-left-icon"
-                        placeholder="e.g., Priya Nair"
+                        placeholder={t('login.fullNamePlaceholder')}
                         value={fullName}
                         onChange={(e) => {
                           setFullName(e.target.value);
@@ -392,18 +529,18 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
                 )}
 
                 <div className="field-group">
-                  <label className="field-label" htmlFor="login-gmail">
-                    Email Address
+                  <label className="field-label" htmlFor="login-email">
+                    {t('login.emailLabel')}
                   </label>
                   <div className="input-wrap">
                     <span className="input-icon">
                       <Mail size={17} />
                     </span>
                     <input
-                      id="login-gmail"
+                      id="login-email"
                       type="email"
                       className={`input-control has-left-icon ${emailError ? 'is-invalid' : ''}`}
-                      placeholder="your.name@gmail.com"
+                      placeholder={t('login.emailPlaceholder')}
                       value={email}
                       onChange={(e) => {
                         setEmail(e.target.value);
@@ -421,9 +558,21 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
                 </div>
 
                 <div className="field-group">
-                  <label className="field-label" htmlFor="login-password">
-                    Password
-                  </label>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label className="field-label" htmlFor="login-password">
+                      {t('login.passwordLabel')}
+                    </label>
+                    {mode === 'signin' && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => handleModeChange('reset')}
+                        style={{ padding: '2px 6px', fontSize: '0.76rem', color: 'var(--accent-teal-bright)' }}
+                      >
+                        {t('login.forgotPasswordBtn')}
+                      </button>
+                    )}
+                  </div>
                   <div className="input-wrap">
                     <span className="input-icon">
                       <KeyRound size={17} />
@@ -436,8 +585,8 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
                       }`}
                       placeholder={
                         mode === 'signin'
-                          ? 'Enter your password'
-                          : 'Create password (6+ characters)'
+                          ? t('login.passwordPlaceholderSignIn')
+                          : t('login.passwordPlaceholderSignUp')
                       }
                       value={password}
                       onChange={(e) => {
@@ -477,10 +626,10 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
                   style={{ width: '100%', marginTop: 2 }}
                 >
                   {submitting
-                    ? 'Verifying Credentials…'
+                    ? t('login.verifying')
                     : mode === 'signin'
-                    ? 'Sign In with Email'
-                    : 'Create Student Account'}
+                    ? t('login.submitSignIn')
+                    : t('login.submitSignUp')}
                   <ArrowRight size={17} />
                 </button>
               </form>
@@ -498,38 +647,34 @@ export function LoginScreen({ onLoginSuccess, onReplayWelcome }: LoginScreenProp
             <div
               className="alert alert-info"
               style={{
-                marginTop: 16,
+                marginTop: 14,
                 flexDirection: 'column',
                 alignItems: 'stretch',
                 gap: 8,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
-                  <Sparkles size={15} /> Offline Demo Preview
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: '0.82rem' }}>
+                  <Sparkles size={14} /> {t('login.demoLabel')}
                 </span>
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  style={{ padding: '6px 12px', fontSize: '0.78rem' }}
+                  style={{ padding: '5px 11px', fontSize: '0.76rem' }}
                   onClick={handleFillDemo}
                 >
-                  Fill Demo Account
+                  {t('login.fillDemoBtn')}
                 </button>
               </div>
-              <div style={{ fontSize: '0.79rem', opacity: 0.92 }}>
-                Demo: <code>{DEMO_ACCOUNT.email}</code> · <code>{DEMO_ACCOUNT.password}</code>
+              <div style={{ fontSize: '0.77rem', opacity: 0.92 }}>
+                <code>{DEMO_ACCOUNT.email}</code> · <code>{DEMO_ACCOUNT.password}</code>
               </div>
             </div>
           )}
         </div>
       </section>
 
-      <AiPhoneCallModal
-        isOpen={supportModalOpen}
-        onClose={() => setSupportModalOpen(false)}
-        initialTopic="account"
-      />
+      <PrivacyPolicyModal isOpen={privacyOpen} onClose={() => setPrivacyOpen(false)} />
     </main>
   );
 }

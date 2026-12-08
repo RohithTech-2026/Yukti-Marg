@@ -31,6 +31,22 @@ rules_version = '2';
 //   - createdAt: string (required, immutable, ISO 8601 date string <= 40 chars)
 //   - lastLoginAt: string (required, ISO 8601 date string <= 40 chars)
 //   - updatedAt: string (required, ISO 8601 date string <= 40 chars)
+//   - language: string (optional, enum: ['en', 'hi', 'ta', 'te'])
+//   - onboarding: map (optional, exact keys ['answers', 'confirmed', 'confirmedAt', 'welcomeShown', 'updatedAt']:
+//       - answers: map (max 9 entries, keys only from ['q1_education', 'q2_careerInterest', 'q3_curiosity',
+//           'q4_learningStyle', 'q5_lifeGoal', 'q6_ambition', 'q7_challenge', 'q8_rhythm', 'q9_focus'], values 0..500 chars)
+//       - confirmed: bool
+//       - confirmedAt: string | null (null or ISO 8601 date string <= 40 chars)
+//       - welcomeShown: bool
+//       - updatedAt: string (ISO 8601 date string <= 40 chars))
+//   - voicePreference: map (optional, exact keys ['gender', 'voiceURI']:
+//       - gender: string (enum: ['auto', 'female', 'male'])
+//       - voiceURI: string (0..200 chars))
+//   - shareContextWithAi: bool (optional)
+//   - resourceProgress: map (optional, exact keys ['openedIds', 'completedIds', 'updatedAt']:
+//       - openedIds: list (max 100 items)
+//       - completedIds: list (max 100 items)
+//       - updatedAt: string (ISO 8601 date string <= 40 chars))
 //
 // Subcollection: users/{userId}/reflections
 // Document ID: {reflectionId}
@@ -49,6 +65,26 @@ rules_version = '2';
 //   - horizon: string (required, enum: ['30 Days', '60 Days', '90 Days'])
 //   - completed: bool (required)
 //   - createdAt: string (required, immutable, ISO 8601 date string <= 40 chars)
+//
+// Subcollection: users/{userId}/activity
+// Document ID: {activityId}
+// Fields:
+//   - id: string (required, immutable, 1..80 chars)
+//   - kind: string (required, enum: ['resource_opened', 'resource_completed', 'resource_uncompleted',
+//       'milestone_completed', 'milestone_added', 'reflection_added', 'ai_session'])
+//   - title: string (required, 1..200 chars)
+//   - targetId: string (required, 0..120 chars)
+//   - createdAt: string (required, immutable, ISO 8601 date string <= 40 chars)
+//
+// Collection: contactSubmissions
+// Document ID: {submissionId}
+// Fields:
+//   - id: string (required, 1..80 chars)
+//   - userId: string (required, must equal request.auth.uid)
+//   - senderName: string (required, 1..100 chars)
+//   - subject: string (required, 1..140 chars)
+//   - message: string (required, 1..2000 chars)
+//   - createdAt: string (required, ISO 8601 date string <= 40 chars)
 //
 // ===============================================================
 
@@ -135,6 +171,11 @@ service cloud.firestore {
         mapData.keys().hasAll(exactKeys);
     }
 
+    // Validate that a list is a list and enforces size limits
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
     // ===============================================================
     // Domain Validators (Used in BOTH create and update)
     // ===============================================================
@@ -176,8 +217,63 @@ service cloud.firestore {
         isValidString(habits.currentFocusGoal, 0, 200);
     }
 
+    function isValidOnboardingAnswers(answers) {
+      let allowedKeys = [
+        'q1_education',
+        'q2_careerInterest',
+        'q3_curiosity',
+        'q4_learningStyle',
+        'q5_lifeGoal',
+        'q6_ambition',
+        'q7_challenge',
+        'q8_rhythm',
+        'q9_focus'
+      ];
+      return answers is map &&
+        answers.size() <= 9 &&
+        answers.keys().hasOnly(allowedKeys) &&
+        (!('q1_education' in answers) || isValidString(answers.q1_education, 0, 500)) &&
+        (!('q2_careerInterest' in answers) || isValidString(answers.q2_careerInterest, 0, 500)) &&
+        (!('q3_curiosity' in answers) || isValidString(answers.q3_curiosity, 0, 500)) &&
+        (!('q4_learningStyle' in answers) || isValidString(answers.q4_learningStyle, 0, 500)) &&
+        (!('q5_lifeGoal' in answers) || isValidString(answers.q5_lifeGoal, 0, 500)) &&
+        (!('q6_ambition' in answers) || isValidString(answers.q6_ambition, 0, 500)) &&
+        (!('q7_challenge' in answers) || isValidString(answers.q7_challenge, 0, 500)) &&
+        (!('q8_rhythm' in answers) || isValidString(answers.q8_rhythm, 0, 500)) &&
+        (!('q9_focus' in answers) || isValidString(answers.q9_focus, 0, 500));
+    }
+
+    function isValidOnboarding(onboarding) {
+      return hasExactMapKeys(onboarding, [
+          'answers',
+          'confirmed',
+          'confirmedAt',
+          'welcomeShown',
+          'updatedAt'
+        ]) &&
+        isValidOnboardingAnswers(onboarding.answers) &&
+        onboarding.confirmed is bool &&
+        (onboarding.confirmedAt == null || isValidDateString(onboarding.confirmedAt)) &&
+        onboarding.welcomeShown is bool &&
+        isValidDateString(onboarding.updatedAt);
+    }
+
+    function isValidVoicePreference(voicePref) {
+      return hasExactMapKeys(voicePref, ['gender', 'voiceURI']) &&
+        voicePref.gender is string &&
+        voicePref.gender in ['auto', 'female', 'male'] &&
+        isValidString(voicePref.voiceURI, 0, 200);
+    }
+
+    function isValidResourceProgress(progress) {
+      return hasExactMapKeys(progress, ['openedIds', 'completedIds', 'updatedAt']) &&
+        isValidList(progress.openedIds, 100) &&
+        isValidList(progress.completedIds, 100) &&
+        isValidDateString(progress.updatedAt);
+    }
+
     function isValidUser(data, userId) {
-      let allowedFields = [
+      let requiredFields = [
         'uid',
         'fullName',
         'email',
@@ -192,8 +288,28 @@ service cloud.firestore {
         'lastLoginAt',
         'updatedAt'
       ];
+      let allowedFields = [
+        'uid',
+        'fullName',
+        'email',
+        'photoURL',
+        'provider',
+        'appLockHash',
+        'careerStage',
+        'careerDomain',
+        'lifeWheel',
+        'studyHabits',
+        'createdAt',
+        'lastLoginAt',
+        'updatedAt',
+        'language',
+        'onboarding',
+        'voicePreference',
+        'shareContextWithAi',
+        'resourceProgress'
+      ];
       return hasOnlyAllowedFields(allowedFields) &&
-        hasRequiredFields(allowedFields) &&
+        hasRequiredFields(requiredFields) &&
         data.uid is string &&
         data.uid == userId &&
         data.uid == request.auth.uid &&
@@ -211,7 +327,12 @@ service cloud.firestore {
         isValidStudyHabits(data.studyHabits) &&
         isValidDateString(data.createdAt) &&
         isValidDateString(data.lastLoginAt) &&
-        isValidDateString(data.updatedAt);
+        isValidDateString(data.updatedAt) &&
+        (!('language' in data) || (data.language is string && data.language in ['en', 'hi', 'ta', 'te'])) &&
+        (!('onboarding' in data) || isValidOnboarding(data.onboarding)) &&
+        (!('voicePreference' in data) || isValidVoicePreference(data.voicePreference)) &&
+        (!('shareContextWithAi' in data) || data.shareContextWithAi is bool) &&
+        (!('resourceProgress' in data) || isValidResourceProgress(data.resourceProgress));
     }
 
     function isValidReflection(data) {
@@ -235,6 +356,39 @@ service cloud.firestore {
         data.horizon is string &&
         data.horizon in ['30 Days', '60 Days', '90 Days'] &&
         data.completed is bool &&
+        isValidDateString(data.createdAt);
+    }
+
+    function isValidActivityEvent(data) {
+      let allowedFields = ['id', 'kind', 'title', 'targetId', 'createdAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        isValidString(data.id, 1, 80) &&
+        data.kind is string &&
+        data.kind in [
+          'resource_opened',
+          'resource_completed',
+          'resource_uncompleted',
+          'milestone_completed',
+          'milestone_added',
+          'reflection_added',
+          'ai_session'
+        ] &&
+        isValidString(data.title, 1, 200) &&
+        isValidString(data.targetId, 0, 120) &&
+        isValidDateString(data.createdAt);
+    }
+
+    function isValidContactSubmission(data) {
+      let allowedFields = ['id', 'userId', 'senderName', 'subject', 'message', 'createdAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        isValidString(data.id, 1, 80) &&
+        data.userId is string &&
+        data.userId == request.auth.uid &&
+        isValidString(data.senderName, 1, 100) &&
+        isValidString(data.subject, 1, 140) &&
+        isValidString(data.message, 1, 2000) &&
         isValidDateString(data.createdAt);
     }
 
@@ -275,6 +429,24 @@ service cloud.firestore {
           isValidMilestone(request.resource.data);
         allow delete: if isOwner(userId);
       }
+
+      // Private user learning & guidance activity events
+      match /activity/{activityId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidActivityEvent(request.resource.data);
+        allow update: if isOwner(userId) &&
+          areImmutableFieldsUnchanged(['id', 'createdAt']) &&
+          isValidActivityEvent(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Contact support submissions (authenticated create-only; admin/server read-only)
+    match /contactSubmissions/{submissionId} {
+      allow create: if isAuthenticated() &&
+        isValidContactSubmission(request.resource.data);
+      allow read, update, delete: if false;
     }
 
     // Default deny fallback for all other paths

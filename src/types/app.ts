@@ -1,6 +1,23 @@
-export type AppStage = 'welcome' | 'login' | 'setup-lock' | 'verify-lock' | 'app';
+export type AppStage =
+  | 'welcome'
+  | 'login'
+  | 'setup-lock'
+  | 'verify-lock'
+  | 'onboarding'
+  | 'personalised-welcome'
+  | 'app';
 
-export type ActiveTab = 'overview' | 'life' | 'career' | 'support' | 'security';
+export type ActiveTab =
+  | 'overview'
+  | 'life'
+  | 'career'
+  | 'resources'
+  | 'activity'
+  | 'support'
+  | 'settings'
+  | 'about';
+
+export type AppLanguage = 'en' | 'hi' | 'ta' | 'te';
 
 export type SupportTopic =
   | 'career'
@@ -9,13 +26,21 @@ export type SupportTopic =
   | 'account'
   | 'technical';
 
-export type SupportVoiceLanguage = 'en-IN' | 'te-EN' | 'hi-EN';
+export type SupportVoiceLanguage = 'en-IN' | 'te-EN' | 'hi-EN' | 'ta-IN' | 'hi-IN' | 'te-IN';
+
+export type VoiceGenderPreference = 'auto' | 'female' | 'male';
+
+export interface VoicePreference {
+  gender: VoiceGenderPreference;
+  voiceURI: string;
+}
 
 export interface SupportTranscriptTurn {
   id: string;
   speaker: 'ai' | 'user' | 'system';
   text: string;
   timestamp: string;
+  safetyNotice?: boolean;
 }
 
 export interface SupportCallLog {
@@ -27,7 +52,7 @@ export interface SupportCallLog {
   rating?: number;
 }
 
-export type AuthProviderKind = 'google' | 'email' | 'local-demo';
+export type AuthProviderKind = 'google' | 'email' | 'local-demo' | 'guest';
 
 export type SyncStatus = 'synced' | 'syncing' | 'offline' | 'local-only' | 'error';
 
@@ -49,6 +74,7 @@ export interface UserAccount {
   appLockHash: HashedSecret | null;
   createdAt: string;
   lastLoginAt: string;
+  isGuest?: boolean;
 }
 
 export interface LockoutState {
@@ -104,6 +130,50 @@ export interface StudyHabitState {
   currentFocusGoal: string;
 }
 
+export type OnboardingQuestionId =
+  | 'q1_education'
+  | 'q2_careerInterest'
+  | 'q3_curiosity'
+  | 'q4_learningStyle'
+  | 'q5_lifeGoal'
+  | 'q6_ambition'
+  | 'q7_challenge'
+  | 'q8_rhythm'
+  | 'q9_focus';
+
+export type OnboardingAnswers = Partial<Record<OnboardingQuestionId, string>>;
+
+export interface OnboardingState {
+  answers: OnboardingAnswers;
+  confirmed: boolean;
+  confirmedAt: string | null;
+  welcomeShown: boolean;
+  updatedAt: string;
+}
+
+export type ActivityEventKind =
+  | 'resource_opened'
+  | 'resource_completed'
+  | 'resource_uncompleted'
+  | 'milestone_completed'
+  | 'milestone_added'
+  | 'reflection_added'
+  | 'ai_session';
+
+export interface ActivityEvent {
+  id: string;
+  kind: ActivityEventKind;
+  title: string;
+  targetId: string;
+  createdAt: string;
+}
+
+export interface ResourceProgressState {
+  openedIds: string[];
+  completedIds: string[];
+  updatedAt: string;
+}
+
 export interface UserGuidanceData {
   lifeWheel: LifeWheelScores;
   reflections: ReflectionEntry[];
@@ -111,5 +181,11 @@ export interface UserGuidanceData {
   careerDomain: CareerDomain;
   milestones: CareerMilestone[];
   studyHabits: StudyHabitState;
+  language?: AppLanguage;
+  onboarding?: OnboardingState;
+  voicePreference?: VoicePreference;
+  shareContextWithAi?: boolean;
+  resourceProgress?: ResourceProgressState;
+  activityEvents?: ActivityEvent[];
   updatedAt?: string;
 }

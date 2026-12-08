@@ -83,16 +83,12 @@ body {
   overflow-x: hidden;
 }
 
-/* Ambient aurora backdrop */
+/* Ambient shell hosting dynamic Motion Posters */
 .ambient-shell {
   min-height: 100dvh;
   position: relative;
   isolation: isolate;
-  background:
-    radial-gradient(circle at 10% 14%, rgba(245, 158, 11, 0.17), transparent 38%),
-    radial-gradient(circle at 88% 12%, rgba(20, 184, 166, 0.17), transparent 40%),
-    radial-gradient(circle at 52% 94%, rgba(129, 140, 248, 0.16), transparent 46%),
-    var(--bg-canvas);
+  background: transparent;
 }
 
 .ambient-grid {
@@ -1288,5 +1284,310 @@ body {
 @media (max-width: 440px) {
   .hide-xs {
     display: none;
+  }
+}
+
+/* Motion Poster Backdrop System */
+.motion-poster-stage {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  --poster-c1: rgba(245, 158, 11, 0.2);
+  --poster-c2: rgba(20, 184, 166, 0.2);
+  --poster-c3: rgba(129, 140, 248, 0.16);
+  transition: background 0.7s ease;
+}
+
+.poster-gradient-base {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 15% 18%, var(--poster-c1), transparent 44%),
+    radial-gradient(circle at 86% 20%, var(--poster-c2), transparent 46%),
+    radial-gradient(circle at 50% 90%, var(--poster-c3), transparent 52%),
+    var(--bg-canvas);
+  transition: background 0.7s ease;
+}
+
+.poster-aurora {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(88px);
+  opacity: 0.42;
+  will-change: transform;
+}
+
+.poster-aurora-a {
+  width: 520px;
+  height: 520px;
+  top: -140px;
+  left: -100px;
+  background: var(--poster-c1);
+  animation: posterAuroraDriftA 18s ease-in-out infinite alternate;
+}
+
+.poster-aurora-b {
+  width: 540px;
+  height: 540px;
+  bottom: -150px;
+  right: -120px;
+  background: var(--poster-c2);
+  animation: posterAuroraDriftB 22s ease-in-out infinite alternate;
+}
+
+.poster-grid-overlay {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at center, black 35%, transparent 92%);
+}
+
+.poster-svg-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.9;
+  animation: posterSceneFade 0.65s ease both;
+}
+
+.poster-contrast-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(6, 9, 19, 0.14) 0%, rgba(6, 9, 19, 0.56) 100%);
+}
+
+.poster-motes {
+  position: absolute;
+  inset: 0;
+}
+
+.poster-mote {
+  position: absolute;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0%, rgba(251, 191, 36, 0.45) 60%, transparent 100%);
+  opacity: 0.55;
+  animation: posterMoteFloat 12s ease-in-out infinite alternate;
+}
+
+/* Distinct Motion Poster Palettes */
+.poster-sunrise-compass {
+  --poster-c1: rgba(251, 191, 36, 0.28);
+  --poster-c2: rgba(16, 185, 129, 0.2);
+  --poster-c3: rgba(249, 115, 22, 0.16);
+}
+
+.poster-sanctuary-vault {
+  --poster-c1: rgba(56, 189, 248, 0.22);
+  --poster-c2: rgba(20, 184, 166, 0.24);
+  --poster-c3: rgba(99, 102, 241, 0.22);
+}
+
+.poster-constellation {
+  --poster-c1: rgba(129, 140, 248, 0.24);
+  --poster-c2: rgba(45, 212, 191, 0.22);
+  --poster-c3: rgba(245, 158, 11, 0.18);
+}
+
+.poster-horizon-journey {
+  --poster-c1: rgba(245, 158, 11, 0.24);
+  --poster-c2: rgba(20, 184, 166, 0.24);
+  --poster-c3: rgba(99, 102, 241, 0.18);
+}
+
+.poster-serene-lotus {
+  --poster-c1: rgba(20, 184, 166, 0.28);
+  --poster-c2: rgba(16, 185, 129, 0.22);
+  --poster-c3: rgba(56, 189, 248, 0.16);
+}
+
+.poster-ascent-blueprint {
+  --poster-c1: rgba(99, 102, 241, 0.28);
+  --poster-c2: rgba(245, 158, 11, 0.22);
+  --poster-c3: rgba(56, 189, 248, 0.18);
+}
+
+.poster-knowledge-prism {
+  --poster-c1: rgba(56, 189, 248, 0.26);
+  --poster-c2: rgba(251, 191, 36, 0.2);
+  --poster-c3: rgba(129, 140, 248, 0.22);
+}
+
+.poster-momentum-pulse {
+  --poster-c1: rgba(16, 185, 129, 0.26);
+  --poster-c2: rgba(251, 191, 36, 0.22);
+  --poster-c3: rgba(20, 184, 166, 0.2);
+}
+
+.poster-acoustic-aura {
+  --poster-c1: rgba(16, 185, 129, 0.3);
+  --poster-c2: rgba(45, 212, 191, 0.24);
+  --poster-c3: rgba(14, 165, 233, 0.18);
+}
+
+.poster-observatory {
+  --poster-c1: rgba(245, 158, 11, 0.2);
+  --poster-c2: rgba(148, 163, 184, 0.2);
+  --poster-c3: rgba(20, 184, 166, 0.18);
+}
+
+/* Poster SVG & Layer Animations */
+.poster-spin-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: posterSpinSlow 48s linear infinite;
+}
+
+.poster-breathe {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: posterBreathe 9s ease-in-out infinite alternate;
+}
+
+.poster-wave-drift {
+  animation: posterWaveDrift 14s ease-in-out infinite alternate;
+}
+
+.poster-wave-drift-rev {
+  animation: posterWaveDriftRev 17s ease-in-out infinite alternate;
+}
+
+.poster-drift-pan {
+  animation: posterDriftPan 20s ease-in-out infinite alternate;
+}
+
+.motion-poster-stage.is-paused * {
+  animation: none !important;
+}
+
+@keyframes posterSceneFade {
+  from {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+  to {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+}
+
+@keyframes posterAuroraDriftA {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(90px, 60px, 0) scale(1.14);
+  }
+}
+
+@keyframes posterAuroraDriftB {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(-80px, -65px, 0) scale(1.12);
+  }
+}
+
+@keyframes posterSpinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes posterBreathe {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
+@keyframes posterWaveDrift {
+  0% {
+    transform: translate3d(-24px, 8px, 0);
+  }
+  100% {
+    transform: translate3d(24px, -10px, 0);
+  }
+}
+
+@keyframes posterWaveDriftRev {
+  0% {
+    transform: translate3d(22px, -8px, 0);
+  }
+  100% {
+    transform: translate3d(-22px, 10px, 0);
+  }
+}
+
+@keyframes posterDriftPan {
+  0% {
+    transform: translate3d(-14px, -10px, 0);
+  }
+  100% {
+    transform: translate3d(16px, 12px, 0);
+  }
+}
+
+@keyframes posterMoteFloat {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(26px, -42px, 0) scale(1.25);
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-poster-stage *,
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .poster-aurora,
+  .poster-mote,
+  .poster-spin-slow,
+  .poster-breathe,
+  .poster-wave-drift,
+  .poster-wave-drift-rev,
+  .poster-drift-pan,
+  .poster-svg-scene,
+  .ambient-orb,
+  .animate-enter,
+  .animate-float,
+  .live-dot,
+  .spin-icon,
+  .ai-voice-orb.speaking,
+  .voice-wave.active .voice-wave-bar,
+  .welcome-emblem::after {
+    animation: none !important;
+  }
+
+  .interactive-card:hover,
+  .pillar-chip:hover,
+  .btn:not(:disabled):hover {
+    transform: none !important;
   }
 }

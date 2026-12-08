@@ -60,6 +60,64 @@ export function validateGmailAddress(rawEmail: string): GmailValidationResult {
   };
 }
 
+export interface EmailValidationResult {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+}
+
+/**
+ * Validates any standard email address for app email/password accounts and password reset.
+ */
+export function validateEmailAddress(rawEmail: string): EmailValidationResult {
+  const normalized = rawEmail.trim().toLowerCase();
+
+  if (!normalized) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Please enter an email address.',
+    };
+  }
+
+  if (normalized.length > 254 || !GENERAL_EMAIL_REGEX.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Please enter a valid email address (for example, name@example.com).',
+    };
+  }
+
+  return {
+    valid: true,
+    normalized,
+  };
+}
+
+/**
+ * Validates contact form fields on client and server consistently.
+ */
+export function validateContactForm(input: {
+  name: string;
+  subject: string;
+  message: string;
+}): { valid: boolean; error?: string } {
+  const name = input.name.trim();
+  const subject = input.subject.trim();
+  const message = input.message.trim();
+
+  if (name.length < 2 || name.length > 100) {
+    return { valid: false, error: 'Please enter your name (2–100 characters).' };
+  }
+  if (subject.length < 3 || subject.length > 140) {
+    return { valid: false, error: 'Please enter a subject (3–140 characters).' };
+  }
+  if (message.length < 10 || message.length > 2000) {
+    return { valid: false, error: 'Please enter a message (10–2000 characters).' };
+  }
+  return { valid: true };
+}
+
 /**
  * Validates login or registration password input.
  */

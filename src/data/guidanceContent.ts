@@ -298,6 +298,25 @@ export function createDefaultGuidanceData(): UserGuidanceData {
       targetHoursPerWeek: 14,
       currentFocusGoal: 'Master core fundamentals and finish my first portfolio project',
     },
+    language: 'en',
+    onboarding: {
+      answers: {},
+      confirmed: false,
+      confirmedAt: null,
+      welcomeShown: false,
+      updatedAt: now,
+    },
+    voicePreference: {
+      gender: 'auto',
+      voiceURI: '',
+    },
+    shareContextWithAi: true,
+    resourceProgress: {
+      openedIds: [],
+      completedIds: [],
+      updatedAt: now,
+    },
+    activityEvents: [],
     updatedAt: now,
   };
 }

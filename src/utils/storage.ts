@@ -1,5 +1,6 @@
 import { createDefaultGuidanceData } from '../data/guidanceContent';
 import type {
+  AppLanguage,
   HashedSecret,
   LockoutState,
   UserAccount,
@@ -9,6 +10,7 @@ import { hashSecret, verifySecret } from './crypto';
 import {
   validateAccountPassword,
   validateAppLockPassword,
+  validateEmailAddress,
   validateGmailAddress,
 } from './validation';
 
@@ -19,6 +21,10 @@ const STORAGE_KEYS = {
   guidancePrefix: 'yukti_marg_v1_guidance_',
   lockoutPrefix: 'yukti_marg_v1_lockout_',
   cloudProfilePrefix: 'yukti_marg_v2_cloud_profile_',
+  language: 'yukti_marg_v1_language',
+  guestUsed: 'yukti_marg_v1_guest_used',
+  guestSessionAccount: 'yukti_marg_v1_guest_session_account',
+  guestSessionGuidance: 'yukti_marg_v1_guest_session_guidance',
 } as const;
 
 export const DEMO_ACCOUNT = {
@@ -30,9 +36,10 @@ export const DEMO_ACCOUNT = {
 export const MAX_LOCK_ATTEMPTS = 5;
 export const LOCKOUT_DURATION_MS = 30_000;
 
-function safeReadJson<T>(key: string, fallback: T): T {
+function safeReadJson<T>(key: string, fallback: T, useSession = false): T {
   try {
-    const raw = localStorage.getItem(key);
+    const store = useSession ? sessionStorage : localStorage;
+    const raw = store.getItem(key);
     if (!raw) return fallback;
     return JSON.parse(raw) as T;
   } catch {
@@ -40,8 +47,33 @@ function safeReadJson<T>(key: string, fallback: T): T {
   }
 }
 
-function safeWriteJson<T>(key: string, value: T): void {
-  localStorage.setItem(key, JSON.stringify(value));
+function safeWriteJson<T>(key: string, value: T, useSession = false): void {
+  try {
+    const store = useSession ? sessionStorage : localStorage;
+    store.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota / restricted sessionStorage errors
+  }
+}
+
+export function getPreferredLanguage(): AppLanguage {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEYS.language);
+    if (saved === 'en' || saved === 'hi' || saved === 'ta' || saved === 'te') {
+      return saved;
+    }
+  } catch {
+    // Ignore
+  }
+  return 'en';
+}
+
+export function savePreferredLanguage(lang: AppLanguage): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.language, lang);
+  } catch {
+    // Ignore
+  }
 }
 
 export function hasSeenWelcome(): boolean {
@@ -53,6 +85,67 @@ export function markWelcomeSeen(seen: boolean = true): void {
     localStorage.setItem(STORAGE_KEYS.welcomeSeen, 'true');
   } else {
     localStorage.removeItem(STORAGE_KEYS.welcomeSeen);
+  }
+}
+
+export function hasUsedGuestPreview(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.guestUsed) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function getActiveGuestAccount(): UserAccount | null {
+  return safeReadJson<UserAccount | null>(STORAGE_KEYS.guestSessionAccount, null, true);
+}
+
+export function startOneTimeGuestSession():
+  | { ok: true; account: UserAccount }
+  | { ok: false; error: string } {
+  const existingSession = getActiveGuestAccount();
+  if (existingSession) {
+    return { ok: true, account: existingSession };
+  }
+
+  if (hasUsedGuestPreview()) {
+    return {
+      ok: false,
+      error:
+        'Your one-time guest preview on this browser has already been used. Please sign in with Google or create an account to continue.',
+    };
+  }
+
+  const now = new Date().toISOString();
+  const guestUid = `guest_${Date.now()}`;
+  const guestAccount: UserAccount = {
+    id: guestUid,
+    uid: guestUid,
+    fullName: 'Guest Explorer',
+    email: 'guest.session@yuktimarg.local',
+    photoURL: null,
+    provider: 'guest',
+    appLockHash: null,
+    createdAt: now,
+    lastLoginAt: now,
+    isGuest: true,
+  };
+
+  try {
+    localStorage.setItem(STORAGE_KEYS.guestUsed, 'true');
+  } catch {
+    // Ignore
+  }
+  safeWriteJson(STORAGE_KEYS.guestSessionAccount, guestAccount, true);
+  return { ok: true, account: guestAccount };
+}
+
+export function endGuestSession(): void {
+  try {
+    sessionStorage.removeItem(STORAGE_KEYS.guestSessionAccount);
+    sessionStorage.removeItem(STORAGE_KEYS.guestSessionGuidance);
+  } catch {
+    // Ignore
   }
 }
 
@@ -93,7 +186,7 @@ export function getCachedCloudProfile(uid: string): UserAccount | null {
 }
 
 /**
- * Seeds a realistic demo Gmail user if no local demo accounts exist yet so
+ * Seeds a realistic demo user if no local preview accounts exist yet so
  * offline / pre-Firebase testers can try Sign In immediately.
  */
 export async function ensureDemoAccountSeeded(): Promise<void> {
@@ -117,19 +210,22 @@ export async function ensureDemoAccountSeeded(): Promise<void> {
   saveAccounts([demoUser]);
 }
 
-export async function registerGmailAccount(params: {
+async function registerLocalAccountInternal(params: {
   fullName: string;
   email: string;
   password: string;
+  requireGmail: boolean;
 }): Promise<{ ok: true; account: UserAccount } | { ok: false; error: string }> {
   const trimmedName = params.fullName.trim();
   if (trimmedName.length < 2) {
     return { ok: false, error: 'Please enter your full name (at least 2 characters).' };
   }
 
-  const emailCheck = validateGmailAddress(params.email);
+  const emailCheck = params.requireGmail
+    ? validateGmailAddress(params.email)
+    : validateEmailAddress(params.email);
   if (!emailCheck.valid) {
-    return { ok: false, error: emailCheck.error ?? 'Invalid Gmail address.' };
+    return { ok: false, error: emailCheck.error ?? 'Invalid email address.' };
   }
 
   const passCheck = validateAccountPassword(params.password, 'signup');
@@ -141,7 +237,7 @@ export async function registerGmailAccount(params: {
   if (accounts.some((acc) => acc.email === emailCheck.normalized)) {
     return {
       ok: false,
-      error: 'An account with this Gmail address already exists. Please sign in instead.',
+      error: 'An account with this email address already exists. Please sign in instead.',
     };
   }
 
@@ -167,13 +263,16 @@ export async function registerGmailAccount(params: {
   return { ok: true, account: newAccount };
 }
 
-export async function authenticateGmailUser(params: {
+async function authenticateLocalAccountInternal(params: {
   email: string;
   password: string;
+  requireGmail: boolean;
 }): Promise<{ ok: true; account: UserAccount } | { ok: false; error: string }> {
-  const emailCheck = validateGmailAddress(params.email);
+  const emailCheck = params.requireGmail
+    ? validateGmailAddress(params.email)
+    : validateEmailAddress(params.email);
   if (!emailCheck.valid) {
-    return { ok: false, error: emailCheck.error ?? 'Invalid Gmail address.' };
+    return { ok: false, error: emailCheck.error ?? 'Invalid email address.' };
   }
 
   const passCheck = validateAccountPassword(params.password, 'signin');
@@ -187,7 +286,7 @@ export async function authenticateGmailUser(params: {
     return {
       ok: false,
       error:
-        'No local demo account found for this Gmail address. Check the email or switch to Create Account.',
+        'No local preview account found for this email address. Check the email or switch to Create Account.',
     };
   }
 
@@ -195,7 +294,7 @@ export async function authenticateGmailUser(params: {
   if (!passwordMatches) {
     return {
       ok: false,
-      error: 'Incorrect password for this Gmail account. Please double-check and try again.',
+      error: 'Incorrect password for this account. Please double-check and try again.',
     };
   }
 
@@ -210,6 +309,30 @@ export async function authenticateGmailUser(params: {
   setActiveUserEmail(updatedAccount.email);
 
   return { ok: true, account: updatedAccount };
+}
+
+export function registerGmailAccount(params: {
+  fullName: string;
+  email: string;
+  password: string;
+}) {
+  return registerLocalAccountInternal({ ...params, requireGmail: true });
+}
+
+export function authenticateGmailUser(params: { email: string; password: string }) {
+  return authenticateLocalAccountInternal({ ...params, requireGmail: true });
+}
+
+export function registerAppEmailAccount(params: {
+  fullName: string;
+  email: string;
+  password: string;
+}) {
+  return registerLocalAccountInternal({ ...params, requireGmail: false });
+}
+
+export function authenticateAppEmailUser(params: { email: string; password: string }) {
+  return authenticateLocalAccountInternal({ ...params, requireGmail: false });
 }
 
 export async function createValidatedAppLockHash(
@@ -295,7 +418,7 @@ export async function verifyAccountAppLock(
   if (!candidate) {
     return {
       ok: false,
-      error: 'Please enter your App Lock password to unlock Yukti Marg.',
+      error: 'Please enter your App Lock password to unlock Yuktimarg.',
       lockout,
     };
   }
@@ -348,12 +471,9 @@ export async function verifyUserAppLockPassword(
   return verifyAccountAppLock(account, candidate);
 }
 
-export function getUserGuidanceData(userKey: string): UserGuidanceData {
-  const normalized = userKey.trim().toLowerCase();
-  const raw = safeReadJson<Partial<UserGuidanceData> | null>(
-    `${STORAGE_KEYS.guidancePrefix}${normalized}`,
-    null
-  );
+export function normalizeGuidanceData(
+  raw: Partial<UserGuidanceData> | null
+): UserGuidanceData {
   const defaults = createDefaultGuidanceData();
   if (!raw) return defaults;
 
@@ -370,10 +490,70 @@ export function getUserGuidanceData(userKey: string): UserGuidanceData {
     },
     reflections: Array.isArray(raw.reflections) ? raw.reflections : defaults.reflections,
     milestones: Array.isArray(raw.milestones) ? raw.milestones : defaults.milestones,
+    language:
+      raw.language === 'en' ||
+      raw.language === 'hi' ||
+      raw.language === 'ta' ||
+      raw.language === 'te'
+        ? raw.language
+        : defaults.language,
+    onboarding: {
+      ...defaults.onboarding!,
+      ...(raw.onboarding ?? {}),
+      answers: {
+        ...(raw.onboarding?.answers ?? {}),
+      },
+    },
+    voicePreference: {
+      ...defaults.voicePreference!,
+      ...(raw.voicePreference ?? {}),
+    },
+    shareContextWithAi:
+      typeof raw.shareContextWithAi === 'boolean'
+        ? raw.shareContextWithAi
+        : defaults.shareContextWithAi,
+    resourceProgress: {
+      openedIds: Array.isArray(raw.resourceProgress?.openedIds)
+        ? raw.resourceProgress.openedIds
+        : [],
+      completedIds: Array.isArray(raw.resourceProgress?.completedIds)
+        ? raw.resourceProgress.completedIds
+        : [],
+      updatedAt: raw.resourceProgress?.updatedAt ?? defaults.resourceProgress!.updatedAt,
+    },
+    activityEvents: Array.isArray(raw.activityEvents) ? raw.activityEvents : [],
   };
 }
 
-export function saveUserGuidanceData(userKey: string, data: UserGuidanceData): void {
+export function getUserGuidanceData(
+  userKey: string,
+  isGuest = false
+): UserGuidanceData {
+  if (isGuest) {
+    const raw = safeReadJson<Partial<UserGuidanceData> | null>(
+      STORAGE_KEYS.guestSessionGuidance,
+      null,
+      true
+    );
+    return normalizeGuidanceData(raw);
+  }
+  const normalized = userKey.trim().toLowerCase();
+  const raw = safeReadJson<Partial<UserGuidanceData> | null>(
+    `${STORAGE_KEYS.guidancePrefix}${normalized}`,
+    null
+  );
+  return normalizeGuidanceData(raw);
+}
+
+export function saveUserGuidanceData(
+  userKey: string,
+  data: UserGuidanceData,
+  isGuest = false
+): void {
+  if (isGuest) {
+    safeWriteJson(STORAGE_KEYS.guestSessionGuidance, data, true);
+    return;
+  }
   const normalized = userKey.trim().toLowerCase();
   safeWriteJson(`${STORAGE_KEYS.guidancePrefix}${normalized}`, data);
 }

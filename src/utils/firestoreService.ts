@@ -15,11 +15,16 @@ import {
 } from 'firebase/firestore';
 import { createDefaultGuidanceData } from '../data/guidanceContent';
 import type {
+  ActivityEvent,
+  AppLanguage,
   CareerMilestone,
   HashedSecret,
+  OnboardingState,
   ReflectionEntry,
+  ResourceProgressState,
   UserAccount,
   UserGuidanceData,
+  VoicePreference,
 } from '../types/app';
 import { firestoreDb } from './firebase';
 
@@ -34,6 +39,11 @@ interface FirestoreUserDoc {
   careerDomain: UserGuidanceData['careerDomain'];
   lifeWheel: UserGuidanceData['lifeWheel'];
   studyHabits: UserGuidanceData['studyHabits'];
+  language?: AppLanguage;
+  onboarding?: OnboardingState;
+  voicePreference?: VoicePreference;
+  shareContextWithAi?: boolean;
+  resourceProgress?: ResourceProgressState;
   createdAt: string;
   lastLoginAt: string;
   updatedAt: string;
@@ -62,7 +72,7 @@ function buildAccountFromDoc(data: FirestoreUserDoc): UserAccount {
 
 /**
  * Loads the authenticated user's Firestore profile or creates one with
- * student-friendly defaults and starter subcollection items on first login.
+ * non-destructive defaults on first login.
  */
 export async function loadOrCreateCloudProfile(
   firebaseUser: User,
@@ -95,6 +105,11 @@ export async function loadOrCreateCloudProfile(
       careerDomain: defaults.careerDomain,
       lifeWheel: defaults.lifeWheel,
       studyHabits: defaults.studyHabits,
+      language: defaults.language ?? 'en',
+      onboarding: defaults.onboarding,
+      voicePreference: defaults.voicePreference,
+      shareContextWithAi: defaults.shareContextWithAi ?? true,
+      resourceProgress: defaults.resourceProgress,
       createdAt: now,
       lastLoginAt: now,
       updatedAt: now,
@@ -135,7 +150,7 @@ export async function loadOrCreateCloudProfile(
     photoURL: nextPhoto,
   });
 
-  const [refSnap, msSnap] = await Promise.all([
+  const [refSnap, msSnap, actSnap] = await Promise.all([
     getDocs(
       query(
         collection(db, 'users', firebaseUser.uid, 'reflections'),
@@ -148,10 +163,19 @@ export async function loadOrCreateCloudProfile(
         orderBy('createdAt', 'desc')
       )
     ),
+    getDocs(
+      query(
+        collection(db, 'users', firebaseUser.uid, 'activity'),
+        orderBy('createdAt', 'desc')
+      )
+    ).catch(() => null),
   ]);
 
   const reflections = refSnap.docs.map((d) => d.data() as ReflectionEntry);
   const milestones = msSnap.docs.map((d) => d.data() as CareerMilestone);
+  const activityEvents = actSnap
+    ? actSnap.docs.map((d) => d.data() as ActivityEvent)
+    : [];
   const defaults = createDefaultGuidanceData();
 
   const updatedDoc: FirestoreUserDoc = {
@@ -169,16 +193,25 @@ export async function loadOrCreateCloudProfile(
       careerStage: existing.careerStage ?? defaults.careerStage,
       careerDomain: existing.careerDomain ?? defaults.careerDomain,
       studyHabits: existing.studyHabits ?? defaults.studyHabits,
+      language: existing.language ?? defaults.language,
+      onboarding: existing.onboarding ?? defaults.onboarding,
+      voicePreference: existing.voicePreference ?? defaults.voicePreference,
+      shareContextWithAi:
+        typeof existing.shareContextWithAi === 'boolean'
+          ? existing.shareContextWithAi
+          : defaults.shareContextWithAi,
+      resourceProgress: existing.resourceProgress ?? defaults.resourceProgress,
       reflections,
       milestones,
+      activityEvents,
       updatedAt: now,
     },
   };
 }
 
 /**
- * Subscribes to live Firestore updates across user profile, reflections, and milestones
- * so mobile and desktop stay synchronized automatically.
+ * Subscribes to live Firestore updates across user profile, reflections, milestones,
+ * and source activity so mobile and desktop stay synchronized automatically.
  */
 export function subscribeCloudGuidance(
   uid: string,
@@ -187,13 +220,23 @@ export function subscribeCloudGuidance(
       patch: Partial<
         Pick<
           UserGuidanceData,
-          'lifeWheel' | 'careerStage' | 'careerDomain' | 'studyHabits' | 'updatedAt'
+          | 'lifeWheel'
+          | 'careerStage'
+          | 'careerDomain'
+          | 'studyHabits'
+          | 'language'
+          | 'onboarding'
+          | 'voicePreference'
+          | 'shareContextWithAi'
+          | 'resourceProgress'
+          | 'updatedAt'
         >
       >,
       appLockHash: HashedSecret | null
     ) => void;
     onReflectionsChange: (reflections: ReflectionEntry[]) => void;
     onMilestonesChange: (milestones: CareerMilestone[]) => void;
+    onActivityChange: (events: ActivityEvent[]) => void;
     onError: (err: Error) => void;
   }
 ): Unsubscribe {
@@ -210,6 +253,13 @@ export function subscribeCloudGuidance(
           ...(data.careerStage ? { careerStage: data.careerStage } : {}),
           ...(data.careerDomain ? { careerDomain: data.careerDomain } : {}),
           ...(data.studyHabits ? { studyHabits: data.studyHabits } : {}),
+          ...(data.language ? { language: data.language } : {}),
+          ...(data.onboarding ? { onboarding: data.onboarding } : {}),
+          ...(data.voicePreference ? { voicePreference: data.voicePreference } : {}),
+          ...(typeof data.shareContextWithAi === 'boolean'
+            ? { shareContextWithAi: data.shareContextWithAi }
+            : {}),
+          ...(data.resourceProgress ? { resourceProgress: data.resourceProgress } : {}),
           ...(data.updatedAt ? { updatedAt: data.updatedAt } : {}),
         },
         data.appLockHash ?? null
@@ -234,10 +284,21 @@ export function subscribeCloudGuidance(
     (error) => callbacks.onError(error)
   );
 
+  const unsubActivity = onSnapshot(
+    query(collection(db, 'users', uid, 'activity'), orderBy('createdAt', 'desc')),
+    (snap) => {
+      callbacks.onActivityChange(snap.docs.map((d) => d.data() as ActivityEvent));
+    },
+    () => {
+      // Non-fatal if activity collection rules haven't been deployed yet
+    }
+  );
+
   return () => {
     unsubUser();
     unsubReflections();
     unsubMilestones();
+    unsubActivity();
   };
 }
 
@@ -255,18 +316,25 @@ export async function saveCloudAppLockHash(
 
 export async function saveCloudProfileGuidance(
   uid: string,
-  patch: Pick<
-    UserGuidanceData,
-    'lifeWheel' | 'careerStage' | 'careerDomain' | 'studyHabits'
+  patch: Partial<
+    Pick<
+      UserGuidanceData,
+      | 'lifeWheel'
+      | 'careerStage'
+      | 'careerDomain'
+      | 'studyHabits'
+      | 'language'
+      | 'onboarding'
+      | 'voicePreference'
+      | 'shareContextWithAi'
+      | 'resourceProgress'
+    >
   >
 ): Promise<void> {
   const db = getDb();
   const now = new Date().toISOString();
   await updateDoc(doc(db, 'users', uid), {
-    lifeWheel: patch.lifeWheel,
-    careerStage: patch.careerStage,
-    careerDomain: patch.careerDomain,
-    studyHabits: patch.studyHabits,
+    ...patch,
     updatedAt: now,
   });
 }
@@ -312,4 +380,47 @@ export async function deleteCloudMilestone(
 ): Promise<void> {
   const db = getDb();
   await deleteDoc(doc(db, 'users', uid, 'milestones', milestoneId));
+}
+
+export async function addCloudActivityEvent(
+  uid: string,
+  event: ActivityEvent
+): Promise<void> {
+  const db = getDb();
+  await setDoc(doc(db, 'users', uid, 'activity', event.id), event);
+}
+
+export async function clearCloudActivityEvents(
+  uid: string,
+  emptyResourceProgress: ResourceProgressState
+): Promise<void> {
+  const db = getDb();
+  const actSnap = await getDocs(collection(db, 'users', uid, 'activity'));
+  const batch = writeBatch(db);
+  for (const item of actSnap.docs) {
+    batch.delete(item.ref);
+  }
+  batch.update(doc(db, 'users', uid), {
+    resourceProgress: emptyResourceProgress,
+    updatedAt: new Date().toISOString(),
+  });
+  await batch.commit();
+}
+
+export async function submitCloudContactForm(params: {
+  uid: string;
+  senderName: string;
+  subject: string;
+  message: string;
+}): Promise<void> {
+  const db = getDb();
+  const id = `contact_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  await setDoc(doc(db, 'contactSubmissions', id), {
+    id,
+    userId: params.uid,
+    senderName: params.senderName.trim().slice(0, 100),
+    subject: params.subject.trim().slice(0, 140),
+    message: params.message.trim().slice(0, 2000),
+    createdAt: new Date().toISOString(),
+  });
 }
