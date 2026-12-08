@@ -4,12 +4,14 @@ import {
   EyeOff,
   Lock,
   LogOut,
+  PhoneCall,
   ShieldCheck,
   Unlock,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { LockoutState, UserAccount } from '../types/app';
-import { getLockoutState, verifyUserAppLockPassword } from '../utils/storage';
+import { getLockoutState, verifyAccountAppLock } from '../utils/storage';
+import { AiPhoneCallModal } from './AiPhoneCallModal';
 import { AppLogo } from './AppLogo';
 
 interface AppLockVerifyScreenProps {
@@ -27,6 +29,7 @@ export function AppLockVerifyScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [lockout, setLockout] = useState<LockoutState>(() =>
     getLockoutState(account.email)
   );
@@ -71,7 +74,7 @@ export function AppLockVerifyScreen({
     setError(null);
     setVerifying(true);
     try {
-      const result = await verifyUserAppLockPassword(account.email, candidate);
+      const result = await verifyAccountAppLock(account, candidate);
       if (!result.ok) {
         setError(result.error);
         setLockout(result.lockout);
@@ -96,7 +99,23 @@ export function AppLockVerifyScreen({
               position: 'relative',
             }}
           >
-            <AppLogo size={76} radius={20} />
+            {account.photoURL ? (
+              <img
+                src={account.photoURL}
+                alt={account.fullName}
+                referrerPolicy="no-referrer"
+                style={{
+                  width: 76,
+                  height: 76,
+                  borderRadius: 22,
+                  objectFit: 'cover',
+                  border: '2px solid rgba(245, 158, 11, 0.5)',
+                  boxShadow: '0 10px 28px -6px rgba(2, 6, 23, 0.8)',
+                }}
+              />
+            ) : (
+              <AppLogo size={76} radius={20} />
+            )}
             <span
               aria-hidden="true"
               style={{
@@ -122,7 +141,7 @@ export function AppLockVerifyScreen({
             <ShieldCheck size={13} /> Yukti Marg Protected Vault
           </span>
 
-          <h1 className="display-title" style={{ fontSize: '1.65rem', marginTop: 4 }}>
+          <h1 className="display-title" style={{ fontSize: '1.6rem', marginTop: 4 }}>
             Welcome back, {account.fullName}
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', margin: '6px 0 0' }}>
@@ -202,19 +221,31 @@ export function AppLockVerifyScreen({
             flexWrap: 'wrap',
           }}
         >
-          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-            Privacy lock active on reopen
-          </span>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setSupportOpen(true)}
+            style={{ fontSize: '0.82rem', color: '#6ee7b7', paddingLeft: 0 }}
+          >
+            <PhoneCall size={15} /> Need Help? AI Support Call
+          </button>
           <button
             type="button"
             className="btn btn-ghost"
             onClick={onSignOut}
             style={{ fontSize: '0.82rem' }}
           >
-            <LogOut size={15} /> Sign Out / Switch Gmail
+            <LogOut size={15} /> Sign Out / Switch Account
           </button>
         </div>
       </section>
+
+      <AiPhoneCallModal
+        isOpen={supportOpen}
+        onClose={() => setSupportOpen(false)}
+        initialTopic="account"
+        account={account}
+      />
     </main>
   );
 }

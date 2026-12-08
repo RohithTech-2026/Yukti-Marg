@@ -1,4 +1,4 @@
-import { ArrowRight, Lock, Sparkles, TrendingUp } from 'lucide-react';
+import { ArrowRight, Lock, PhoneCall, Sparkles, TrendingUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AppLogo } from './AppLogo';
 
@@ -41,30 +41,29 @@ export function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
 
   return (
     <main className="center-stage">
-      <section className="glass-panel welcome-card animate-enter" aria-label="Welcome Screen">
+      <section className="glass-panel welcome-card animate-enter" aria-label="Welcome Screen" style={{ padding: '34px 36px' }}>
         <div
           className="welcome-emblem animate-float"
-          style={{ width: 96, height: 96, padding: 0, overflow: 'hidden', borderRadius: 26 }}
+          style={{ width: 84, height: 84, padding: 0, overflow: 'hidden', borderRadius: 24, marginBottom: 18 }}
         >
-          <AppLogo size={96} radius={26} />
+          <AppLogo size={84} radius={24} />
         </div>
 
-        <span className="badge badge-amber" style={{ marginBottom: 14 }}>
-          <Sparkles size={14} /> Welcome to Yukti Marg
-        </span>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+          <span className="badge badge-amber">
+            <Sparkles size={13} /> Welcome to Yukti Marg
+          </span>
+          <span className="badge badge-emerald">
+            <PhoneCall size={12} /> 24/7 AI Phone Support
+          </span>
+        </div>
 
         <h1
           className="display-title"
-          style={{ fontSize: 'clamp(2rem, 4vw, 2.85rem)', lineHeight: 1.15 }}
+          style={{ fontSize: 'clamp(1.85rem, 3.8vw, 2.65rem)', lineHeight: 1.14 }}
         >
           Your Compass for{' '}
-          <span
-            style={{
-              background: 'linear-gradient(135deg, #fbbf24 0%, #2dd4bf 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-            }}
-          >
+          <span className="gradient-text-hero">
             Life Clarity &amp; Career Growth
           </span>
         </h1>
@@ -72,48 +71,53 @@ export function WelcomeScreen({ onComplete }: WelcomeScreenProps) {
         <p
           style={{
             color: 'var(--text-secondary)',
-            fontSize: '1.04rem',
+            fontSize: '0.98rem',
             maxWidth: 560,
-            margin: '14px auto 0',
+            margin: '12px auto 0',
           }}
         >
-          Hello! We&apos;re delighted to have you here. Yukti Marg brings together mindful
-          life reflection, actionable career roadmaps, and private security designed around
-          your peace of mind.
+          Mindful life reflections, 30/60/90-day career roadmaps, live AI voice support,
+          and App Lock security crafted around your peace of mind.
         </p>
 
-        <div className="welcome-pillars">
+        <div className="welcome-pillars" style={{ margin: '22px 0 22px' }}>
           <div className="pillar-chip">
-            <Sparkles size={20} color="#fbbf24" />
-            <h2 style={{ fontSize: '0.96rem', margin: '10px 0 4px' }}>Life Guidance</h2>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>
-              Balance your daily habits, values, and mindfulness with guided reflections.
+            <span className="icon-tile" style={{ background: 'var(--accent-amber-soft)', color: '#fbbf24' }}>
+              <Sparkles size={18} />
+            </span>
+            <h2 style={{ fontSize: '0.94rem', margin: '10px 0 4px' }}>Life Guidance</h2>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
+              Balance daily habits, wellness wheel scores, and private reflections.
             </p>
           </div>
           <div className="pillar-chip">
-            <TrendingUp size={20} color="#2dd4bf" />
-            <h2 style={{ fontSize: '0.96rem', margin: '10px 0 4px' }}>Career Roadmaps</h2>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>
-              Personalized skill blueprints and 30/60/90-day milestones for your next leap.
+            <span className="icon-tile" style={{ background: 'var(--accent-teal-soft)', color: '#2dd4bf' }}>
+              <TrendingUp size={18} />
+            </span>
+            <h2 style={{ fontSize: '0.94rem', margin: '10px 0 4px' }}>Career Roadmaps</h2>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
+              Skill blueprints, project ideas, and 30/60/90-day milestones.
             </p>
           </div>
           <div className="pillar-chip">
-            <Lock size={20} color="#a5b4fc" />
-            <h2 style={{ fontSize: '0.96rem', margin: '10px 0 4px' }}>App Lock Privacy</h2>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>
-              Protected by Gmail authentication plus a mandatory App Lock password.
+            <span className="icon-tile" style={{ background: 'rgba(16, 185, 129, 0.16)', color: '#6ee7b7' }}>
+              <Lock size={18} />
+            </span>
+            <h2 style={{ fontSize: '0.94rem', margin: '10px 0 4px' }}>Vault + AI Call</h2>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
+              Mandatory App Lock privacy plus instant AI voice support anytime.
             </p>
           </div>
         </div>
 
-        <div style={{ textAlign: 'left', marginBottom: 18 }}>
+        <div style={{ textAlign: 'left', marginBottom: 16 }}>
           <div
             style={{
               display: 'flex',
               justifyContent: 'space-between',
-              fontSize: '0.82rem',
+              fontSize: '0.8rem',
               color: 'var(--text-muted)',
-              marginBottom: 8,
+              marginBottom: 7,
             }}
           >
             <span>Preparing your secure sign-in experience…</span>

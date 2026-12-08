@@ -13,19 +13,28 @@ export interface DailyInsight {
 
 export const DAILY_INSIGHTS: DailyInsight[] = [
   {
-    quote: 'Clarity comes from action, not thought alone. Take one intentional step today.',
-    author: 'Yukti Marg Principle',
-    actionPrompt: 'Identify one high-leverage habit or career skill you can practice for 25 minutes today.',
+    quote: 'Clarity comes from small, consistent action — not overthinking alone.',
+    author: 'Yukti Marg Student Principle',
+    actionPrompt:
+      'Pick one subject concept or career skill and practice it deeply for 25 focused minutes without phone notifications.',
   },
   {
-    quote: 'Your career is a marathon of compounding craft, curiosity, and relationships.',
-    author: 'Yukti Marg Principle',
-    actionPrompt: 'Reach out to one mentor or peer whose craft you admire and ask a thoughtful question.',
+    quote: 'Your student years are for compounding curiosity, real projects, and genuine friendships.',
+    author: 'Yukti Marg Student Principle',
+    actionPrompt:
+      'Message one senior, professor, or peer whose work inspires you and ask one thoughtful question.',
   },
   {
-    quote: 'Alignment happens when your daily calendar reflects your deepest values.',
-    author: 'Yukti Marg Principle',
-    actionPrompt: 'Review your Life Balance Wheel and elevate your lowest-scoring pillar by 1 point this week.',
+    quote: 'Marks open doors, but skills, character, and calm decision-making build your path.',
+    author: 'Yukti Marg Student Principle',
+    actionPrompt:
+      'Check your Life Balance Compass and raise your lowest-scoring student pillar by 1 point this week.',
+  },
+  {
+    quote: 'A calm mind learns twice as fast as an anxious mind.',
+    author: 'Yukti Marg Student Principle',
+    actionPrompt:
+      'Before opening social media tonight, write down 3 small wins from today in your private journal.',
   },
 ];
 
@@ -41,42 +50,55 @@ export interface LifeFramework {
 export const LIFE_FRAMEWORKS: LifeFramework[] = [
   {
     id: 'ikigai',
-    title: 'Ikigai Alignment Compass',
-    subtitle: 'Find where passion, skill, impact, and livelihood intersect.',
+    title: 'Student Ikigai Compass',
+    subtitle: 'Discover where your curiosity, natural strengths, societal need, and future career meet.',
     tag: 'Purpose',
     steps: [
-      'List 3 activities that make you lose track of time.',
-      'List 3 strengths people consistently thank you for.',
-      'Identify a real problem in your community or industry you care to solve.',
-      'Spot the overlap where those strengths create sustainable value.',
+      'List 3 topics or activities you explore even when no exam requires it.',
+      'List 3 things classmates or family naturally come to you for help with.',
+      'Identify a real problem around your campus, town, or industry you want to solve.',
+      'Pick one small 2-week experiment (project, club, or mini-course) at that overlap.',
     ],
-    reflectionQuestion: 'Which intersection feels most energizing to explore over the next 30 days?',
+    reflectionQuestion: 'Which subject or problem makes you lose track of time in a good way?',
   },
   {
-    id: 'stoic-filter',
-    title: 'Control & Clarity Matrix',
-    subtitle: 'Release mental noise by separating controllable actions from external outcomes.',
-    tag: 'Mindfulness',
+    id: 'exam-calm',
+    title: 'Exam & Stress Control Matrix',
+    subtitle: 'Beat overwhelm by separating today’s controllable study actions from comparison.',
+    tag: 'Exam Calm',
     steps: [
-      'Write down the decision or worry weighing on your mind.',
-      'Draw two columns: Within My Control vs. Outside My Control.',
-      'Commit to one concrete next step from the "Within My Control" column.',
-      'Schedule a boundary or let go of the outcome outside your control.',
+      'Write down the exam, deadline, or career worry causing pressure right now.',
+      'Split it into two lists: "What I Control Today" vs. "Outcomes Outside My Control".',
+      'Choose just ONE high-priority chapter or task from the controllable list for the next 45 minutes.',
+      'Close comparison tabs and take a 10-minute walk or breathing reset after your block.',
     ],
-    reflectionQuestion: 'What energy opens up when you focus solely on your next right action?',
+    reflectionQuestion: 'If you stopped comparing your Chapter 1 to someone else’s Chapter 10, what would you do next?',
   },
   {
-    id: 'energy-audit',
-    title: 'Weekly Energy & Habit Audit',
-    subtitle: 'Design your week around energy restoration rather than sheer willpower.',
-    tag: 'Health & Habits',
+    id: 'study-energy',
+    title: 'Weekly Study & Energy Audit',
+    subtitle: 'Build sustainable academic and skill habits without late-night burnout.',
+    tag: 'Habits & Sleep',
     steps: [
-      'Review the past 7 days: which 2 routines gave you noticeable energy?',
-      'Which 2 commitments or distractions drained your focus?',
-      'Protect one 45-minute deep-work or restorative block every morning.',
-      'Anchor a small habit to an existing daily cue (habit stacking).',
+      'Check your sleep & screen habits over the past 7 days: what gave you morning energy?',
+      'Notice the top 2 distractions stealing your evening focus (e.g., reels, context switching).',
+      'Anchor a 45-minute deep-study block right after an existing daily routine (like morning tea).',
+      'Protect at least 7 hours of sleep and 1 guilt-free rest window every week.',
     ],
-    reflectionQuestion: 'What single small habit change would improve your mood and clarity most?',
+    reflectionQuestion: 'Which single habit change would improve both your focus and mood this week?',
+  },
+  {
+    id: 'decision-filter',
+    title: 'Stream & Career Decision Filter',
+    subtitle: 'Make confident choices between colleges, internships, or career paths without regret.',
+    tag: 'Decisions',
+    steps: [
+      'Define your top 3 non-negotiables (e.g., learning speed, financial support, location, interest).',
+      'Compare your top 2 options on 1-year learning potential, not just short-term hype.',
+      'Talk to 2 seniors currently in that path to hear the unfiltered day-to-day reality.',
+      'Commit to a 90-day trial plan and review your progress objectively.',
+    ],
+    reflectionQuestion: 'What decision are you postponing out of fear of choosing imperfectly?',
   },
 ];
 
@@ -85,68 +107,74 @@ export const LIFE_WHEEL_META: Record<
   { label: string; tipLow: string; tipHigh: string }
 > = {
   health: {
-    label: 'Vitality & Health',
-    tipLow: 'Prioritize consistent sleep windows, hydration, and a 20-minute daily walk.',
-    tipHigh: 'Maintain your physical momentum and protect recovery days.',
+    label: 'Sleep, Fitness & Vitality',
+    tipLow: 'Aim for a fixed sleep window, drink more water, and take a 20-minute outdoor walk.',
+    tipHigh: 'Great physical baseline — keep protecting your sleep before heavy study weeks.',
   },
   relationships: {
-    label: 'Relationships',
-    tipLow: 'Schedule an unhurried call or coffee with someone who brings genuine warmth.',
-    tipHigh: 'Deepen trust by celebrating a friend or mentor this week.',
+    label: 'Family, Friends & Mentors',
+    tipLow: 'Call home or meet a supportive friend without rushing; good company lowers stress.',
+    tipHigh: 'Nurture your circle and thank a teacher, senior, or friend who helped you recently.',
   },
   mindfulness: {
-    label: 'Mindfulness & Calm',
-    tipLow: 'Try 5 minutes of quiet breathing or journaling before checking notifications.',
-    tipHigh: 'Use your calm baseline to navigate tough decisions deliberately.',
+    label: 'Exam Calm & Focus',
+    tipLow: 'Try 5 minutes of quiet breathing or brain-dump journaling before starting study blocks.',
+    tipHigh: 'Your calm mindset is a superpower during deadlines and interviews.',
   },
   purpose: {
-    label: 'Purpose & Meaning',
-    tipLow: 'Reconnect with a personal project or cause that reflects your core values.',
-    tipHigh: 'Share what you are learning—mentoring others amplifies purpose.',
+    label: 'Clarity & Self-Belief',
+    tipLow: 'Reconnect with why your education matters to you personally, beyond external pressure.',
+    tipHigh: 'Help a junior or classmate understand a tough topic — teaching deepens purpose.',
   },
   finances: {
-    label: 'Financial Stability',
-    tipLow: 'Track your top 3 recurring expenses and automate a small weekly savings transfer.',
-    tipHigh: 'Consider aligning long-term investments with your career freedom goals.',
+    label: 'Pocket Money & Budgeting',
+    tipLow: 'Track your weekly spending for 7 days and set aside a small emergency or skill fund.',
+    tipHigh: 'Keep building smart money habits early — explore scholarships or paid internships.',
   },
   growth: {
-    label: 'Learning & Growth',
-    tipLow: 'Pick one book, course, or craft exercise and dedicate 15 minutes daily.',
-    tipHigh: 'Apply your recent learning by shipping a real artifact or sharing notes.',
+    label: 'Curiosity & Skill Growth',
+    tipLow: 'Spend 20 minutes daily building something practical beyond textbook memorization.',
+    tipHigh: 'Publish your notes, code, or project online to turn learning into visible proof.',
   },
 };
 
 export const CAREER_STAGE_LABELS: Record<CareerStage, { label: string; summary: string }> = {
-  student: {
-    label: 'Student / Fresher',
-    summary: 'Build foundational craft, portfolio proof, and early industry network.',
+  school: {
+    label: 'High School (Class 11–12)',
+    summary: 'Explore streams, discover natural aptitudes, and prepare calmly for entrance exams.',
+  },
+  undergrad: {
+    label: 'Undergraduate (Degree / B.Tech)',
+    summary: 'Balance academics with real projects, clubs, internships, and portfolio proof.',
+  },
+  postgrad: {
+    label: 'Postgraduate / Masters',
+    summary: 'Deepen domain specialization, publish research or capstones, and target top roles.',
+  },
+  exam_prep: {
+    label: 'Competitive Exam / Govt Prep',
+    summary: 'Build disciplined daily revision cycles, mock analysis, and a resilient backup plan.',
   },
   early: {
-    label: 'Early Career (1–4 yrs)',
-    summary: 'Sharpen core execution, take ownership of outcomes, and accelerate skill depth.',
-  },
-  pivot: {
-    label: 'Career Pivot / Transition',
-    summary: 'Bridge transferable strengths into a new domain with targeted proof-of-work.',
-  },
-  leadership: {
-    label: 'Senior / Leadership',
-    summary: 'Multiply team impact, sharpen strategic thinking, and mentor rising talent.',
+    label: 'Final Year / Placement Ready',
+    summary: 'Polish resume, practice mock interviews, apply strategically, and negotiate offers.',
   },
 };
 
 export const CAREER_DOMAIN_LABELS: Record<CareerDomain, string> = {
-  tech: 'Engineering & AI',
-  product: 'Product & UX Design',
-  business: 'Strategy, Finance & Ops',
-  creative: 'Creative, Content & Media',
-  impact: 'Healthcare, Education & Impact',
+  tech: 'Software, Data & AI Engineering',
+  product: 'Product, UI/UX & Digital Design',
+  business: 'Business, Finance & Startups',
+  creative: 'Creative Media, Writing & Design',
+  impact: 'Healthcare, Civil Services & Teaching',
+  research: 'Core Science, Academia & R&D',
 };
 
 export interface CareerBlueprint {
   headline: string;
   focusSkills: string[];
   actionPlan: string[];
+  starterProjects: string[];
   interviewTip: string;
 }
 
@@ -155,70 +183,91 @@ export function getCareerBlueprint(
   domain: CareerDomain
 ): CareerBlueprint {
   const domainSkills: Record<CareerDomain, string[]> = {
-    tech: ['System & Architecture Thinking', 'AI-Assisted Workflows', 'Clean Testing & Debugging', 'Technical Storytelling'],
-    product: ['User Discovery & Synthesis', 'Prioritization Frameworks', 'Metric-Driven Iteration', 'Cross-Functional Alignment'],
-    business: ['Financial & Unit Economics', 'Structured Problem Solving', 'Executive Communication', 'Stakeholder Negotiation'],
-    creative: ['Narrative Craft & Voice', 'Audience Retention Analytics', 'Portfolio Curation', 'Consistent Shipping Cadence'],
-    impact: ['Program Design & Evaluation', 'Community Empathy', 'Resource Mobilization', 'Policy & Systems Thinking'],
+    tech: ['DSA & Problem Solving', 'Full-Stack / Python Foundations', 'AI & Prompt Engineering', 'Git & Clean Testing'],
+    product: ['User Interviews & Empathy', 'Wireframing & Figma', 'Product Metrics & Strategy', 'Clear Storytelling'],
+    business: ['Financial Literacy & Excel', 'Structured Case Thinking', 'Communication & Pitching', 'Market Research'],
+    creative: ['Visual / Written Storytelling', 'Portfolio Curation', 'Audience Psychology', 'Consistent Publishing'],
+    impact: ['Current Affairs & Policy', 'Community Empathy', 'Analytical Writing', 'Program Execution'],
+    research: ['Scientific Literature Review', 'Experimental Design', 'Data & Statistical Analysis', 'Technical Writing'],
+  };
+
+  const domainProjects: Record<CareerDomain, string[]> = {
+    tech: ['Build a student utility web app with login & database', 'Automate a campus or study workflow with Python/AI'],
+    product: ['Redesign an everyday student app and write a 1-page UX case study', 'Run 5 user interviews and prototype a solution in Figma'],
+    business: ['Analyze a profitable Indian or global startup unit-economics breakdown', 'Lead a college fest budget or campus micro-venture'],
+    creative: ['Publish a 4-part video, newsletter, or design series on a topic you love', 'Build a crisp portfolio showcasing 3 original pieces'],
+    impact: ['Volunteer or document a local education/health challenge with proposed solutions', 'Write weekly structured essays synthesizing policy topics'],
+    research: ['Replicate a classic paper’s findings or dataset analysis in a notebook', 'Approach a professor for a mini literature review or lab assist'],
   };
 
   const stagePlans: Record<CareerStage, string[]> = {
-    student: [
-      'Build 2 tangible portfolio projects solving real problems rather than tutorial clones.',
-      'Write concise breakdowns of what you learned and share them publicly.',
-      'Conduct 3 informational chats with practitioners in your target domain.',
+    school: [
+      'Protect core fundamentals in Math, Science, or Commerce before chasing shortcuts.',
+      'Try 2 weekend mini-explorations in your target domain to test real interest.',
+      'Maintain a weekly mock & mistake notebook instead of cramming last minute.',
+    ],
+    undergrad: [
+      'Build 2 real-world projects that solve actual problems rather than tutorial clones.',
+      'Apply for summer internships, open-source, or research assistantships early.',
+      'Document what you learn publicly on GitHub, LinkedIn, or a personal blog.',
+    ],
+    postgrad: [
+      'Choose a thesis or capstone aligned with high-growth industry or research problems.',
+      'Network with alumni and researchers working on your exact niche.',
+      'Translate deep academic work into clear, outcome-driven portfolio case studies.',
+    ],
+    exam_prep: [
+      'Follow a realistic 80/20 timetable: syllabus mastery + timed mocks + error analysis.',
+      'Keep one parallel skill block (3 hrs/week) to stay confident and career-resilient.',
+      'Protect physical exercise and weekly breaks to avoid mid-year burnout.',
     ],
     early: [
-      'Own one end-to-end deliverable this quarter and measure its business or user outcome.',
-      'Document your wins weekly using the Situation-Task-Action-Result (STAR) structure.',
-      'Identify one adjacent skill that multiplies your team’s velocity.',
-    ],
-    pivot: [
-      'Map 3 transferable strengths from your previous role to problems in the new domain.',
-      'Complete one capstone case study tailored to a real company in your target space.',
-      'Rewrite your resume and bio around target outcomes instead of past job titles.',
-    ],
-    leadership: [
-      'Clarify a 6-month strategic narrative for your team and remove their top two blockers.',
-      'Delegate high-visibility ownership while coaching two peers on decision-making.',
-      'Invest time in cross-org partnerships that shape next year’s roadmap.',
+      'Tailor a clean 1-page resume highlighting measurable outcomes in projects & internships.',
+      'Practice 2 mock interviews weekly (technical + behavioral STAR stories).',
+      'Track applications systematically and ask alumni or mentors for warm referrals.',
     ],
   };
 
   const interviewTips: Record<CareerStage, string> = {
-    student: 'Highlight curiosity, learning speed, and how you debugged obstacles in your projects.',
-    early: 'Quantify your individual ownership and show how you collaborate across functions.',
-    pivot: 'Frame your past background as an unfair advantage that gives you fresh perspective.',
-    leadership: 'Lead with strategic trade-offs, organizational clarity, and how you elevated others.',
+    school: 'Show genuine curiosity, strong basics, and how you learn from mistakes quickly.',
+    undergrad: 'Highlight ownership in your projects, what broke during building, and how you fixed it.',
+    postgrad: 'Connect your specialized depth to real-world impact and cross-team collaboration.',
+    exam_prep: 'Demonstrate structured thinking, calm under pressure, and balanced perspective.',
+    early: 'Lead with crisp STAR examples, quantify impact, and ask thoughtful questions to interviewers.',
   };
 
   return {
-    headline: `${CAREER_STAGE_LABELS[stage].label} Roadmap in ${CAREER_DOMAIN_LABELS[domain]}`,
+    headline: `${CAREER_STAGE_LABELS[stage].label} Roadmap — ${CAREER_DOMAIN_LABELS[domain]}`,
     focusSkills: domainSkills[domain],
     actionPlan: stagePlans[stage],
+    starterProjects: domainProjects[domain],
     interviewTip: interviewTips[stage],
   };
 }
 
 export function createDefaultGuidanceData(): UserGuidanceData {
+  const now = new Date().toISOString();
   const defaultMilestones: CareerMilestone[] = [
     {
       id: 'ms-1',
-      title: 'Define 3 core personal values and career non-negotiables',
+      title: 'Define my top 2 career interests and weekly study schedule',
       horizon: '30 Days',
       completed: true,
+      createdAt: now,
     },
     {
       id: 'ms-2',
-      title: 'Complete one focused portfolio case study or skill sprint',
+      title: 'Build and publish 1 hands-on student project or case study',
       horizon: '60 Days',
       completed: false,
+      createdAt: now,
     },
     {
       id: 'ms-3',
-      title: 'Schedule 2 mentor/peer feedback conversations',
+      title: 'Connect with 2 seniors or mentors for career feedback',
       horizon: '90 Days',
       completed: false,
+      createdAt: now,
     },
   ];
 
@@ -235,14 +284,20 @@ export function createDefaultGuidanceData(): UserGuidanceData {
       {
         id: 'ref-welcome',
         category: 'Clarity',
-        title: 'Starting my Yukti Marg journey',
+        title: 'Starting my Yukti Marg student journey',
         content:
-          'Committed to balancing meaningful career progress with calm, intentional daily habits.',
-        createdAt: new Date().toISOString(),
+          'Committed to balancing consistent study and career skill-building with calm, healthy daily habits.',
+        createdAt: now,
       },
     ],
-    careerStage: 'early',
+    careerStage: 'undergrad',
     careerDomain: 'tech',
     milestones: defaultMilestones,
+    studyHabits: {
+      dailyFocusMinutes: 90,
+      targetHoursPerWeek: 14,
+      currentFocusGoal: 'Master core fundamentals and finish my first portfolio project',
+    },
+    updatedAt: now,
   };
 }

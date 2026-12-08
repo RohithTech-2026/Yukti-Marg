@@ -2,6 +2,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Circle,
+  Cloud,
   Eye,
   EyeOff,
   KeyRound,
@@ -11,12 +12,21 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import type { UserAccount } from '../types/app';
-import { saveUserAppLockPassword, verifyUserAppLockPassword } from '../utils/storage';
+import type { SyncStatus, UserAccount } from '../types/app';
+import { isFirebaseConfigured } from '../utils/firebase';
+import { saveCloudAppLockHash } from '../utils/firestoreService';
+import {
+  cacheCloudProfile,
+  clearLockoutState,
+  createValidatedAppLockHash,
+  saveUserAppLockPassword,
+  verifyAccountAppLock,
+} from '../utils/storage';
 import { validateAppLockPassword } from '../utils/validation';
 
 interface SecuritySettingsViewProps {
   account: UserAccount;
+  syncStatus: SyncStatus;
   onAccountUpdated: (account: UserAccount) => void;
   onLockNow: () => void;
   onReplayWelcome: () => void;
@@ -25,6 +35,7 @@ interface SecuritySettingsViewProps {
 
 export function SecuritySettingsView({
   account,
+  syncStatus,
   onAccountUpdated,
   onLockNow,
   onReplayWelcome,
@@ -46,7 +57,7 @@ export function SecuritySettingsView({
     setError(null);
     setSuccess(null);
 
-    const verified = await verifyUserAppLockPassword(account.email, currentLock);
+    const verified = await verifyAccountAppLock(account, currentLock);
     if (!verified.ok) {
       setError(verified.error);
       return;
@@ -64,30 +75,63 @@ export function SecuritySettingsView({
 
     setSaving(true);
     try {
-      const updated = await saveUserAppLockPassword(account.email, newLock);
-      if (!updated.ok) {
-        setError(updated.error);
-        return;
+      if (account.provider !== 'local-demo' && isFirebaseConfigured) {
+        const created = await createValidatedAppLockHash(newLock);
+        if (!created.ok) {
+          setError(created.error);
+          return;
+        }
+        await saveCloudAppLockHash(account.uid, created.hash);
+        clearLockoutState(account.email);
+        const updatedAccount: UserAccount = {
+          ...account,
+          appLockHash: created.hash,
+        };
+        cacheCloudProfile(updatedAccount);
+        onAccountUpdated(updatedAccount);
+      } else {
+        const updated = await saveUserAppLockPassword(account.email, newLock);
+        if (!updated.ok) {
+          setError(updated.error);
+          return;
+        }
+        onAccountUpdated(updated.account);
       }
-      onAccountUpdated(updated.account);
+
       setCurrentLock('');
       setNewLock('');
       setConfirmNewLock('');
       setSuccess('Your App Lock password has been updated securely.');
+    } catch (err) {
+      setError((err as Error)?.message || 'Unable to update App Lock password.');
     } finally {
       setSaving(false);
     }
   };
 
+  const providerLabel =
+    account.provider === 'google'
+      ? 'Google Sign-In (Firebase)'
+      : account.provider === 'email'
+      ? 'Email & Password (Firebase)'
+      : 'Local Demo Preview';
+
+  const dbLabel =
+    account.provider === 'local-demo'
+      ? 'Local Browser Storage'
+      : syncStatus === 'offline'
+      ? 'Cloud Firestore (Offline Cache)'
+      : 'Cloud Firestore (Synced)';
+
   return (
     <div className="grid-2">
       {/* Account & Vault Status */}
-      <section className="glass-panel" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <section className="glass-panel section-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div>
           <span className="badge badge-teal">
-            <ShieldCheck size={13} /> Security Overview
+            <ShieldCheck size={13} /> Security &amp; Sync Overview
           </span>
-          <h2 style={{ margin: '10px 0 4px', fontSize: '1.25rem' }}>
+          <h2 style={{ margin: '10px 0 4px', fontSize: '1.22rem' }}>
             Account &amp; App Lock Status
           </h2>
           <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-muted)' }}>
@@ -95,46 +139,66 @@ export function SecuritySettingsView({
           </p>
         </div>
 
-        <div className="glass-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Signed-in Name</span>
-            <strong>{account.fullName}</strong>
+        <div className="glass-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 11 }}>
+          {account.photoURL && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingBottom: 10, borderBottom: '1px solid var(--border-subtle)' }}>
+              <img
+                src={account.photoURL}
+                alt={account.fullName}
+                referrerPolicy="no-referrer"
+                style={{ width: 44, height: 44, borderRadius: 12, objectFit: 'cover' }}
+              />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>{account.fullName}</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{account.email}</div>
+              </div>
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '0.88rem', flexWrap: 'wrap' }}>
+            <span style={{ color: 'var(--text-muted)' }}>Authentication</span>
+            <strong>{providerLabel}</strong>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Gmail Account</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '0.88rem', flexWrap: 'wrap' }}>
+            <span style={{ color: 'var(--text-muted)' }}>Account Email</span>
             <strong>{account.email}</strong>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '0.88rem', flexWrap: 'wrap' }}>
+            <span style={{ color: 'var(--text-muted)' }}>Database Storage</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#5eead4', fontWeight: 600 }}>
+              <Cloud size={14} /> {dbLabel}
+            </span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '0.88rem', flexWrap: 'wrap' }}>
             <span style={{ color: 'var(--text-muted)' }}>App Lock Protection</span>
             <span style={{ color: '#6ee7b7', fontWeight: 600 }}>Mandatory &amp; Active</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Hash Algorithm</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '0.88rem', flexWrap: 'wrap' }}>
+            <span style={{ color: 'var(--text-muted)' }}>Lock Hash Algorithm</span>
             <span>Salted PBKDF2-SHA256</span>
           </div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 4 }}>
           <button type="button" className="btn btn-primary" onClick={onLockNow}>
-            <Lock size={16} /> Lock App Now (Test Reopen Lock)
+            <Lock size={16} /> Lock App Now
           </button>
           <button type="button" className="btn btn-secondary" onClick={onReplayWelcome}>
-            <RotateCcw size={16} /> Preview First-Time Welcome Screen
+            <RotateCcw size={16} /> Preview Welcome Screen
           </button>
           <button type="button" className="btn btn-danger-outline" onClick={onSignOut}>
-            <LogOut size={16} /> Sign Out of Gmail Account
+            <LogOut size={16} /> Sign Out of Account
           </button>
         </div>
       </section>
 
       {/* Change App Lock Password */}
-      <section className="glass-panel" style={{ padding: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+      <section className="glass-panel section-card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 8 }}>
           <div>
             <span className="badge badge-amber">
               <KeyRound size={13} /> Rotate App Lock
             </span>
-            <h2 style={{ margin: '10px 0 4px', fontSize: '1.25rem' }}>
+            <h2 style={{ margin: '10px 0 4px', fontSize: '1.22rem' }}>
               Update App Lock Password
             </h2>
           </div>

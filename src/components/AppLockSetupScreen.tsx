@@ -11,7 +11,14 @@ import {
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { UserAccount } from '../types/app';
-import { saveUserAppLockPassword } from '../utils/storage';
+import { isFirebaseConfigured } from '../utils/firebase';
+import { saveCloudAppLockHash } from '../utils/firestoreService';
+import {
+  cacheCloudProfile,
+  clearLockoutState,
+  createValidatedAppLockHash,
+  saveUserAppLockPassword,
+} from '../utils/storage';
 import { validateAppLockPassword } from '../utils/validation';
 
 interface AppLockSetupScreenProps {
@@ -62,12 +69,31 @@ export function AppLockSetupScreen({
 
     setSaving(true);
     try {
+      if (account.provider !== 'local-demo' && isFirebaseConfigured) {
+        const created = await createValidatedAppLockHash(lockPassword);
+        if (!created.ok) {
+          setError(created.error);
+          return;
+        }
+        await saveCloudAppLockHash(account.uid, created.hash);
+        clearLockoutState(account.email);
+        const updatedAccount: UserAccount = {
+          ...account,
+          appLockHash: created.hash,
+        };
+        cacheCloudProfile(updatedAccount);
+        onAppLockCreated(updatedAccount);
+        return;
+      }
+
       const result = await saveUserAppLockPassword(account.email, lockPassword);
       if (!result.ok) {
         setError(result.error);
         return;
       }
       onAppLockCreated(result.account);
+    } catch (err) {
+      setError((err as Error)?.message || 'Failed to save App Lock password to cloud.');
     } finally {
       setSaving(false);
     }
@@ -76,7 +102,7 @@ export function AppLockSetupScreen({
   return (
     <main className="center-stage">
       <section className="glass-panel lock-card animate-enter" aria-label="Create App Lock Password">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, gap: 8, flexWrap: 'wrap' }}>
           <span className="badge badge-teal">
             <ShieldCheck size={14} /> Mandatory Step 2 of 2
           </span>
@@ -103,7 +129,7 @@ export function AppLockSetupScreen({
             <Lock size={22} />
           </div>
           <div>
-            <h1 className="display-title" style={{ fontSize: '1.55rem', lineHeight: 1.2 }}>
+            <h1 className="display-title" style={{ fontSize: '1.5rem', lineHeight: 1.2 }}>
               Create Your App Lock Password
             </h1>
             <p style={{ margin: '4px 0 0', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
@@ -143,7 +169,6 @@ export function AppLockSetupScreen({
               </button>
             </div>
 
-            {/* Strength meter */}
             {lockPassword.length > 0 && (
               <div style={{ marginTop: 6 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: 4 }}>
@@ -166,7 +191,6 @@ export function AppLockSetupScreen({
               </div>
             )}
 
-            {/* Live Validation Checklist */}
             <ul className="rule-list" aria-label="Password requirements">
               <li className={`rule-item ${validation.rules.hasLetter ? 'met' : ''}`}>
                 {validation.rules.hasLetter ? <CheckCircle2 size={15} /> : <Circle size={15} />}
@@ -254,10 +278,11 @@ export function AppLockSetupScreen({
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: 12,
+            flexWrap: 'wrap',
           }}
         >
           <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-            Encrypted locally with PBKDF2-SHA256
+            Salted PBKDF2-SHA256 {account.provider !== 'local-demo' ? '· Synced to Cloud' : ''}
           </span>
           <button type="button" className="btn btn-ghost" onClick={onSignOut} style={{ fontSize: '0.82rem' }}>
             <LogOut size={15} /> Switch Account

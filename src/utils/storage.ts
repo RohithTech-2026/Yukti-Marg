@@ -1,5 +1,10 @@
 import { createDefaultGuidanceData } from '../data/guidanceContent';
-import type { LockoutState, UserAccount, UserGuidanceData } from '../types/app';
+import type {
+  HashedSecret,
+  LockoutState,
+  UserAccount,
+  UserGuidanceData,
+} from '../types/app';
 import { hashSecret, verifySecret } from './crypto';
 import {
   validateAccountPassword,
@@ -13,6 +18,7 @@ const STORAGE_KEYS = {
   activeEmail: 'yukti_marg_v1_active_email',
   guidancePrefix: 'yukti_marg_v1_guidance_',
   lockoutPrefix: 'yukti_marg_v1_lockout_',
+  cloudProfilePrefix: 'yukti_marg_v2_cloud_profile_',
 } as const;
 
 export const DEMO_ACCOUNT = {
@@ -75,9 +81,20 @@ export function setActiveUserEmail(email: string | null): void {
   }
 }
 
+export function cacheCloudProfile(account: UserAccount): void {
+  safeWriteJson(`${STORAGE_KEYS.cloudProfilePrefix}${account.uid}`, account);
+}
+
+export function getCachedCloudProfile(uid: string): UserAccount | null {
+  return safeReadJson<UserAccount | null>(
+    `${STORAGE_KEYS.cloudProfilePrefix}${uid}`,
+    null
+  );
+}
+
 /**
- * Seeds a realistic demo Gmail user if no accounts exist yet so testers can
- * try Sign In immediately or create their own Gmail account.
+ * Seeds a realistic demo Gmail user if no local demo accounts exist yet so
+ * offline / pre-Firebase testers can try Sign In immediately.
  */
 export async function ensureDemoAccountSeeded(): Promise<void> {
   const existing = getAccounts();
@@ -86,8 +103,11 @@ export async function ensureDemoAccountSeeded(): Promise<void> {
   const passwordHash = await hashSecret(DEMO_ACCOUNT.password);
   const demoUser: UserAccount = {
     id: 'demo-aarav',
+    uid: 'demo-aarav',
     fullName: DEMO_ACCOUNT.fullName,
     email: DEMO_ACCOUNT.email,
+    photoURL: null,
+    provider: 'local-demo',
     passwordHash,
     appLockHash: null,
     createdAt: new Date().toISOString(),
@@ -127,10 +147,14 @@ export async function registerGmailAccount(params: {
 
   const passwordHash = await hashSecret(params.password);
   const now = new Date().toISOString();
+  const uid = `usr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const newAccount: UserAccount = {
-    id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    id: uid,
+    uid,
     fullName: trimmedName,
     email: emailCheck.normalized,
+    photoURL: null,
+    provider: 'local-demo',
     passwordHash,
     appLockHash: null,
     createdAt: now,
@@ -159,11 +183,11 @@ export async function authenticateGmailUser(params: {
 
   const accounts = getAccounts();
   const account = accounts.find((acc) => acc.email === emailCheck.normalized);
-  if (!account) {
+  if (!account || !account.passwordHash) {
     return {
       ok: false,
       error:
-        'No account found for this Gmail address. Check the email or switch to Create Account.',
+        'No local demo account found for this Gmail address. Check the email or switch to Create Account.',
     };
   }
 
@@ -177,6 +201,7 @@ export async function authenticateGmailUser(params: {
 
   const updatedAccount: UserAccount = {
     ...account,
+    uid: account.uid || account.id,
     lastLoginAt: new Date().toISOString(),
   };
   saveAccounts(
@@ -187,13 +212,27 @@ export async function authenticateGmailUser(params: {
   return { ok: true, account: updatedAccount };
 }
 
+export async function createValidatedAppLockHash(
+  appLockPassword: string
+): Promise<{ ok: true; hash: HashedSecret } | { ok: false; error: string }> {
+  const validation = validateAppLockPassword(appLockPassword);
+  if (!validation.valid) {
+    return {
+      ok: false,
+      error: validation.error ?? 'App Lock password does not meet rules.',
+    };
+  }
+  const hash = await hashSecret(appLockPassword);
+  return { ok: true, hash };
+}
+
 export async function saveUserAppLockPassword(
   email: string,
   appLockPassword: string
 ): Promise<{ ok: true; account: UserAccount } | { ok: false; error: string }> {
-  const validation = validateAppLockPassword(appLockPassword);
-  if (!validation.valid) {
-    return { ok: false, error: validation.error ?? 'App Lock password does not meet rules.' };
+  const created = await createValidatedAppLockHash(appLockPassword);
+  if (!created.ok) {
+    return created;
   }
 
   const normalized = email.trim().toLowerCase();
@@ -203,10 +242,9 @@ export async function saveUserAppLockPassword(
     return { ok: false, error: 'Active user account could not be found.' };
   }
 
-  const appLockHash = await hashSecret(appLockPassword);
   const updated: UserAccount = {
     ...existing,
-    appLockHash,
+    appLockHash: created.hash,
   };
 
   saveAccounts(accounts.map((acc) => (acc.email === normalized ? updated : acc)));
@@ -214,8 +252,8 @@ export async function saveUserAppLockPassword(
   return { ok: true, account: updated };
 }
 
-export function getLockoutState(email: string): LockoutState {
-  const normalized = email.trim().toLowerCase();
+export function getLockoutState(lockKey: string): LockoutState {
+  const normalized = lockKey.trim().toLowerCase();
   const state = safeReadJson<LockoutState>(`${STORAGE_KEYS.lockoutPrefix}${normalized}`, {
     failedAttempts: 0,
     lockedUntil: null,
@@ -230,20 +268,20 @@ export function getLockoutState(email: string): LockoutState {
   return state;
 }
 
-export function clearLockoutState(email: string): void {
-  const normalized = email.trim().toLowerCase();
+export function clearLockoutState(lockKey: string): void {
+  const normalized = lockKey.trim().toLowerCase();
   localStorage.removeItem(`${STORAGE_KEYS.lockoutPrefix}${normalized}`);
 }
 
-export async function verifyUserAppLockPassword(
-  email: string,
+export async function verifyAccountAppLock(
+  account: Pick<UserAccount, 'email' | 'appLockHash'>,
   candidate: string
 ): Promise<
   | { ok: true }
   | { ok: false; error: string; lockout: LockoutState }
 > {
-  const normalized = email.trim().toLowerCase();
-  const lockout = getLockoutState(normalized);
+  const lockKey = account.email.trim().toLowerCase();
+  const lockout = getLockoutState(lockKey);
 
   if (lockout.lockedUntil && Date.now() < lockout.lockedUntil) {
     const remainingSec = Math.ceil((lockout.lockedUntil - Date.now()) / 1000);
@@ -262,8 +300,7 @@ export async function verifyUserAppLockPassword(
     };
   }
 
-  const account = findAccountByEmail(normalized);
-  if (!account || !account.appLockHash) {
+  if (!account.appLockHash) {
     return {
       ok: false,
       error: 'No App Lock password is configured for this account.',
@@ -273,7 +310,7 @@ export async function verifyUserAppLockPassword(
 
   const matches = await verifySecret(candidate, account.appLockHash);
   if (matches) {
-    clearLockoutState(normalized);
+    clearLockoutState(lockKey);
     return { ok: true };
   }
 
@@ -283,7 +320,7 @@ export async function verifyUserAppLockPassword(
     failedAttempts: nextAttempts,
     lockedUntil: shouldLock ? Date.now() + LOCKOUT_DURATION_MS : null,
   };
-  safeWriteJson(`${STORAGE_KEYS.lockoutPrefix}${normalized}`, nextLockout);
+  safeWriteJson(`${STORAGE_KEYS.lockoutPrefix}${lockKey}`, nextLockout);
 
   const error = shouldLock
     ? `Incorrect App Lock password. Verification paused for ${LOCKOUT_DURATION_MS / 1000}s to protect your privacy.`
@@ -292,15 +329,51 @@ export async function verifyUserAppLockPassword(
   return { ok: false, error, lockout: nextLockout };
 }
 
-export function getUserGuidanceData(email: string): UserGuidanceData {
+export async function verifyUserAppLockPassword(
+  email: string,
+  candidate: string
+): Promise<
+  | { ok: true }
+  | { ok: false; error: string; lockout: LockoutState }
+> {
   const normalized = email.trim().toLowerCase();
-  return safeReadJson<UserGuidanceData>(
-    `${STORAGE_KEYS.guidancePrefix}${normalized}`,
-    createDefaultGuidanceData()
-  );
+  const account = findAccountByEmail(normalized);
+  if (!account) {
+    return {
+      ok: false,
+      error: 'No App Lock password is configured for this account.',
+      lockout: getLockoutState(normalized),
+    };
+  }
+  return verifyAccountAppLock(account, candidate);
 }
 
-export function saveUserGuidanceData(email: string, data: UserGuidanceData): void {
-  const normalized = email.trim().toLowerCase();
+export function getUserGuidanceData(userKey: string): UserGuidanceData {
+  const normalized = userKey.trim().toLowerCase();
+  const raw = safeReadJson<Partial<UserGuidanceData> | null>(
+    `${STORAGE_KEYS.guidancePrefix}${normalized}`,
+    null
+  );
+  const defaults = createDefaultGuidanceData();
+  if (!raw) return defaults;
+
+  return {
+    ...defaults,
+    ...raw,
+    lifeWheel: {
+      ...defaults.lifeWheel,
+      ...(raw.lifeWheel ?? {}),
+    },
+    studyHabits: {
+      ...defaults.studyHabits,
+      ...(raw.studyHabits ?? {}),
+    },
+    reflections: Array.isArray(raw.reflections) ? raw.reflections : defaults.reflections,
+    milestones: Array.isArray(raw.milestones) ? raw.milestones : defaults.milestones,
+  };
+}
+
+export function saveUserGuidanceData(userKey: string, data: UserGuidanceData): void {
+  const normalized = userKey.trim().toLowerCase();
   safeWriteJson(`${STORAGE_KEYS.guidancePrefix}${normalized}`, data);
 }
