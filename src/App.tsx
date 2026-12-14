@@ -1,5 +1,6 @@
 import { getRedirectResult, onAuthStateChanged, signOut } from 'firebase/auth';
 import { useCallback, useEffect, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { AppLockSetupScreen } from './components/AppLockSetupScreen';
 import { AppLockVerifyScreen } from './components/AppLockVerifyScreen';
 import { GuidanceWorkspace } from './components/GuidanceWorkspace';
@@ -231,6 +232,8 @@ export function App() {
           onSignOut={handleSignOut}
         />
       )}
+
+      <Analytics />
     </div>
   );
 }
